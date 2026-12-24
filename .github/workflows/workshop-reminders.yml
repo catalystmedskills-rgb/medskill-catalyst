@@ -1,0 +1,28 @@
+name: January Foundation reminder batches
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,22,37,52 * 1-30 1 *"
+    - cron: "7,37 * 26-31 12 *"
+permissions: {}
+concurrency:
+  group: foundation-delivery
+  cancel-in-progress: false
+jobs:
+  deliver:
+    if: vars.FOUNDATION_DELIVERY == 'enabled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Drain authorized reminders without storing learner data
+        env:
+          SECRET: ${{ secrets.FOUNDATION_CRON_SECRET }}
+        run: |
+          test -n "$SECRET"
+          today=$(date -u +%Y%m%d)
+          if (( today < 20261226 || today > 20270130 )); then exit 0; fi
+          for batch in {1..9}; do
+            result=$(curl --max-time 57 -fsS -H "Authorization: Bearer $SECRET" https://www.medskillscatalyst.com/api/cron/workshop)
+            echo "$result" | jq -e '.ok == true' >/dev/null
+            echo "$result" | jq -e '.attempted == 30' >/dev/null || break
+          done

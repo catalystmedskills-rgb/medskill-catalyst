@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My MedTech role map</title>
+<style>
+body{color:#0a2a43;font:16px/1.5 system-ui;max-width:850px;margin:4% auto;padding:0 5%}header{display:flex;justify-content:space-between;color:#00589e;font-weight:700}h1{font:46px/1.08 Georgia;margin-bottom:10px}h2{font:28px Georgia}textarea{font:inherit;box-sizing:border-box;width:100%;border:1px solid #b8d1db;border-radius:7px;padding:10px;min-height:68px;margin-bottom:10px;resize:vertical}.pair{display:grid;grid-template-columns:1fr 1fr;gap:24px}button{background:#00589e;color:white;padding:14px;border:0;border-radius:8px;cursor:pointer}label{font-size:14px;font-weight:600}@media screen and (max-width:620px){.pair{display:block}}@media print{button,small{display:none}body{margin:0;font-size:13px}h1{font-size:32px}textarea{margin-bottom:5px;height:auto;overflow:visible}}
+</style>
+<header>MedSkills Catalyst <span>23–24 January 2027</span></header>
+<h1>My MedTech role map</h1><p>Choose one device and compare two real vacancies. Check the required qualifications for each role.</p>
+<label>Day 1 · What does your device do? Who uses it and who buys it?<textarea placeholder="Try a patient monitor."></textarea></label>
+<div class="pair" id="roles"></div>
+<label>My next step this week and the date I’ll take it<textarea></textarea></label>
+<button onclick="window.print()">Print or save as PDF</button> <small>Save before closing. Answers stay in this tab.</small>
+<script>document.getElementById('roles').innerHTML=[1,2].map(n=>'<section><h2>Day 2 · Role '+n+'</h2>'+['Employer, title and listing link','What decision would I help make?','What qualifications does the listing require?','One skill I can show and one I need to practise'].map(q=>'<label>'+q+'<textarea></textarea></label>').join('')+'</section>').join('');document.oninput=e=>{e.target.style.height='auto';e.target.style.height=e.target.scrollHeight+4+'px'}</script></html>

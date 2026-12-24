@@ -936,3 +936,42 @@ model MasterclassRegistration {
   @@index([lead_id])
   @@map("masterclass_registrations")
 }
+
+model WorkshopBooking {
+  id String @id @default(cuid())
+  event String
+  name String
+  email String
+  phone String
+  stage String
+  attribution Json
+  whatsapp Boolean @default(false)
+  followup Boolean @default(false)
+  consentVersion String
+  created DateTime @default(now())
+  orderId String? @unique
+  paymentId String? @unique
+  amount Int
+  paid DateTime?
+  refunded DateTime?
+  attended1 Boolean @default(false)
+  attended2 Boolean @default(false)
+  upgraded Boolean @default(false)
+  messages WorkshopMessage[]
+  @@unique([event,email])
+  @@unique([event,phone])
+  @@map("workshop_bookings")
+}
+
+model WorkshopMessage {
+  id String @id @default(cuid())
+  bookingId String
+  booking WorkshopBooking @relation(fields:[bookingId],references:[id])
+  kind String
+  due DateTime
+  sent DateTime?
+  attempts Int @default(0)
+  @@unique([bookingId,kind])
+  @@index([sent,due])
+  @@map("workshop_messages")
+}

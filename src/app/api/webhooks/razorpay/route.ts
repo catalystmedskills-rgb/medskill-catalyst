@@ -1,3 +1,4 @@
+import { capture } from "@/src/modules/workshop/mail";
 import { NextResponse } from "next/server";
 import { db } from "@/src/lib/db";
 import { verifyWebhookSignature } from "@/src/lib/razorpay";
@@ -20,6 +21,8 @@ type RzpPaymentEntity = {
   order_id: string;
   status: string;
   method?: string;
+  amount?: number;
+  currency?: string;
 };
 
 /**
@@ -52,6 +55,7 @@ export async function POST(req: Request) {
     event?: string;
     payload?: {
       payment?: { entity?: RzpPaymentEntity };
+      refund?: { entity?: {payment_id?: string} };
       order?: { entity?: { id?: string } };
     };
   };
@@ -96,8 +100,16 @@ export async function POST(req: Request) {
   // 3) Handle the events we care about.
   try {
     const payment = event.payload?.payment?.entity;
+    const refundId = event.payload?.refund?.entity?.payment_id;
+    if (process.env.FOUNDATION_ENABLED === "true" && type === "refund.processed" && refundId) {
+      await db.workshopBooking.updateMany({where:{paymentId:refundId},data:{refunded:new Date()}});
+    }
 
     if ((type === "payment.captured" || type === "order.paid") && payment?.order_id && payment.id) {
+      if (process.env.FOUNDATION_ENABLED === "true" && await capture(payment)) {
+        await markProcessed();
+        return NextResponse.json({ok:true});
+      }
       // Masterclass orders are settled by their own module; everything else is
       // an enrollment payment and continues below unchanged.
       const masterclass = await settleMasterclassPayment({ orderId: payment.order_id, paymentId: payment.id });

@@ -1,0 +1,311 @@
+.foundation {
+  --ink: #092c46;
+  --sea: #00589e;
+  color: var(--ink);
+  background: #f8fbfc;
+  font:
+    16px/1.65 var(--font-plus-jakarta),
+    sans-serif;
+}
+.foundation :is(section, header) {
+  width: min(1150px, 89%);
+  margin: auto;
+}
+.foundation :where(header, nav, .wordmark, .when, .voices figcaption) {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.foundation header {
+  justify-content: space-between;
+  padding: 18px 0;
+  border-bottom: 1px solid #d5e2e8;
+}
+.foundation .wordmark {
+  font-size: 19px;
+  font-weight: 800;
+  gap: 9px;
+  letter-spacing: -0.04em;
+}
+.foundation nav {
+  gap: 34px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.foundation :is(nav a:hover, form a, #book > div > a) {
+  text-decoration: underline;
+}
+.foundation .book {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  background: var(--sea);
+  color: white;
+  border-radius: 9px;
+  padding: 16px 24px;
+  font-size: 16px;
+  font-weight: 700;
+  transition: background 0.2s;
+}
+.foundation .book:hover {
+  background: #003e76;
+}
+.foundation .book:disabled {
+  opacity: 0.7;
+}
+.foundation header .book {
+  padding: 11px 17px;
+  font-size: 14px;
+}
+.foundation section {
+  padding: 76px 0;
+}
+.foundation .opening,
+.foundation #book {
+  display: grid;
+  grid-template-columns: 1.22fr 1fr;
+  gap: 6%;
+  align-items: center;
+}
+.foundation .opening {
+  padding: 50px 0 64px;
+}
+.foundation small {
+  display: block;
+  color: #00619c;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 800;
+}
+.foundation :is(h1, h2, h3, blockquote) {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.foundation h1 {
+  font-size: clamp(52px, 5.45vw, 81px);
+  margin: 20px 0 24px;
+}
+.foundation em {
+  color: var(--sea);
+}
+.foundation .opening p {
+  max-width: 510px;
+  color: #415c70;
+  font-size: 18px;
+}
+.foundation .opening .note {
+  font-size: 13px;
+  margin-top: 14px;
+}
+.foundation .when {
+  margin: 26px 0;
+  font-weight: 700;
+  gap: 12px;
+  font-size: 15px;
+}
+.foundation .when i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #008d97;
+}
+.foundation .opening figure {
+  position: relative;
+}
+.foundation .opening figure > img {
+  border-radius: 120px 18px 18px 18px;
+  width: 100%;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+}
+.foundation .opening figcaption {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  background: #06253de6;
+  color: white;
+  font-size: 12px;
+  padding: 9px 14px;
+  border-radius: 6px;
+}
+.foundation h2 {
+  font-size: clamp(36px, 4vw, 58px);
+  margin: 12px 0 32px;
+}
+.foundation h3 {
+  font-size: 29px;
+  line-height: 1.2;
+  margin: 14px 0;
+}
+.foundation .blue {
+  background: var(--ink);
+  color: white;
+}
+.foundation .blue small {
+  color: #86ddff;
+}
+.foundation .days,
+.foundation .voices {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 32px;
+}
+.foundation .days article {
+  display: grid;
+  grid-template-columns: 29% 1fr;
+  gap: 24px;
+  border-top: 1px solid #517086;
+  padding-top: 30px;
+}
+.foundation .days img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.foundation .days p {
+  color: #d2e2ed;
+  font-size: 15px;
+}
+.foundation .voices {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+.foundation .voices figure {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  background: #e7f2f9;
+  border-radius: 16px;
+  padding: 26px;
+}
+.foundation blockquote {
+  font-size: 20px;
+  line-height: 1.48;
+  letter-spacing: -0.015em;
+}
+.foundation figcaption {
+  font-weight: 700;
+}
+.foundation figcaption img {
+  width: 52px;
+  height: 52px;
+  object-fit: cover;
+  object-position: 50% 15%;
+  border-radius: 50%;
+}
+.foundation #alumni {
+  border-block: 1px solid #c5d8e6;
+}
+.foundation details {
+  border-top: 1px solid #ccdee8;
+  padding: 20px 0;
+}
+.foundation summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 18px;
+}
+.foundation details p {
+  max-width: 72ch;
+  margin-top: 12px;
+}
+.foundation form {
+  display: grid;
+  gap: 13px;
+  background: white;
+  color: var(--ink);
+  padding: 28px;
+  border-radius: 16px;
+  font-size: 14px;
+}
+.foundation :is(input:not([type="checkbox"]), select) {
+  display: block;
+  width: 100%;
+  border: 1px solid #a3bdcd;
+  border-radius: 6px;
+  margin-top: 5px;
+  padding: 10px;
+  font-size: 16px;
+  color: var(--ink);
+  background: white;
+}
+.foundation input[type="checkbox"] {
+  accent-color: var(--sea);
+}
+@media (max-width: 950px) {
+  .foundation nav {
+    display: none;
+  }
+  .foundation :is(.days, .voices) {
+    grid-template-columns: 1fr;
+  }
+  .foundation .days img {
+    height: 195px;
+  }
+  .foundation .opening {
+    gap: 4%;
+  }
+  .foundation .opening p {
+    font-size: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .foundation :is(.opening, #book) {
+    grid-template-columns: 1fr;
+    gap: 30px;
+  }
+  .foundation section,
+  .foundation .opening {
+    padding: 40px 0;
+  }
+  .foundation .opening figure > img {
+    aspect-ratio: 1.4;
+    object-position: center 48%;
+    border-radius: 56px 12px 12px;
+  }
+  .foundation .wordmark {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .foundation .wordmark img {
+    width: 30px;
+  }
+  .foundation header .book {
+    font-size: 12px;
+    padding: 10px;
+  }
+  .foundation header {
+    gap: 4px;
+  }
+  .foundation small {
+    font-size: 10px;
+  }
+  .foundation h1 {
+    font-size: clamp(40px, 11.5vw, 62px);
+  }
+  .foundation .when {
+    font-size: 13px;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin: 20px 0;
+  }
+  .foundation .opening .book {
+    width: 100%;
+  }
+  .foundation .days article {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .foundation form {
+    padding: 18px;
+  }
+  .foundation .opening .note {
+    font-size: 12px;
+  }
+}

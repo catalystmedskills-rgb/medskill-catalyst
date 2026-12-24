@@ -38,6 +38,8 @@ async function AdminShell({ children, mode }: { children: ReactNode; mode: "pass
   const nav = [
     { href: "/admin", label: "Dashboard" },
     { href: "/admin/leads", label: "Leads" },
+    { href: "/admin/alumni", label: "Alumni", show: staff.role === "ADMIN" },
+    { href: "/admin/workshop", label: "Workshop", show: staff.role === "ADMIN" },
     { href: "/admin/masterclass", label: "Masterclass" },
     { href: "/admin/careers", label: "Careers" },
     { href: "/admin/credentials", label: "Credentials", show: can(staff.role, Permission.CredentialsView) },
