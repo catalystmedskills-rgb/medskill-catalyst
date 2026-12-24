@@ -48,3 +48,4 @@ src/generated/
 
 # generated specimens (rebuild: npx tsx scripts/build-foundation-template.ts)
 /output/
+/node_modules

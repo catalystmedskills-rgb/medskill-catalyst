@@ -1,0 +1,42 @@
+.mscDirectory {
+  max-height: 32rem;
+  overflow: auto;
+  margin-top: 24px;
+  border-block: 1px solid #a7bed0;
+  scrollbar-color: #00589e #eef5fa;
+}
+.mscDirectory article,
+.mscDirectory article > div + div a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mscDirectory article {
+  padding: 12px 14px;
+  border-bottom: 1px solid #dce7ef;
+  font:
+    15px/1.55 var(--font-plus-jakarta),
+    sans-serif;
+}
+.mscDirectory article strong {
+  font-size: 18px;
+}
+.mscDirectory a,
+.mscDirectory article a b {
+  color: #00589e;
+  text-decoration: underline;
+}
+.mscDirectory article > div + div a {
+  color: #183c56;
+  text-decoration: none;
+}
+@media (max-width: 670px) {
+  .mscDirectory article {
+    display: block;
+    padding: 16px 0;
+  }
+  .mscDirectory article a {
+    font-size: 13px;
+  }
+}

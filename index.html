@@ -721,311 +721,42 @@ body::after{content:'';position:fixed;inset:0;z-index:1999;pointer-events:none;o
   margin-inline: auto;
   margin-bottom: clamp(2.5rem, 6vw, 5rem);
 }
-.success-marquee-container {
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-  overflow: hidden;
-  width: 100%;
-  padding-block: 1rem;
-  position: relative;
+.learner-stories {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
 }
-.success-marquee-container::before,
-.success-marquee-container::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 150px;
-  z-index: 10;
-  pointer-events: none;
-}
-.success-marquee-container::before {
-  left: 0;
-  background: linear-gradient(to right, var(--bg) 0%, transparent 100%);
-}
-.success-marquee-container::after {
-  right: 0;
-  background: linear-gradient(to left, var(--bg) 0%, transparent 100%);
-}
-.success-marquee-track {
-  display: flex;
-  overflow-x: auto;
-  scroll-behavior: auto;
-}
-.success-marquee-track::-webkit-scrollbar { height: 7px; }
-.success-marquee-track::-webkit-scrollbar-thumb { background: rgba(10,42,67,.18); border-radius: 10px; }
-.success-marquee-content {
-  display: flex;
-  gap: 2rem;
-  padding-inline: 1rem;
-}
-/* Marquee auto-loop removed — rows now manual-scroll with a one-time auto-scroll (see JS) */
-
-.success-card {
-  width: 380px;
-  flex-shrink: 0;
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  padding: 2.5rem;
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-  position: relative;
-  overflow: hidden;
-  transition: transform 0.4s var(--easy-out), box-shadow 0.4s var(--easy-out), border-color 0.4s var(--easy-out);
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-  min-height: 480px;
-}
-.success-card:hover {
-  box-shadow: var(--shadow-lg), 0 10px 30px rgba(0, 0, 0, 0.04);
-  border-color: var(--brand-mid);
-  transform: translateY(-6px);
-}
-.success-card {
-  background: linear-gradient(var(--surface), var(--surface)) padding-box,
-              linear-gradient(135deg, rgba(0, 88, 158, 0.10) 0%, rgba(74, 208, 255, 0.14) 100%) border-box;
-  border: 1px solid transparent;
-}
-.success-card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1.5rem;
-}
-.success-badge-verified {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.68rem;
-  font-weight: 800;
-  color: var(--cta);
-  letter-spacing: 0.08em;
-  background: rgba(0, 88, 158, 0.05);
-  padding: 0.35rem 0.75rem;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(0, 88, 158, 0.1);
-}
-.badge-dot-blue {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--cta);
-  box-shadow: 0 0 8px var(--cta);
-}
-.success-stamp-watermark {
-  display: none !important;
-  position: absolute;
-  right: -2.5rem;
-  bottom: 0.5rem;
-  font-size: 2.6rem;
-  font-weight: 900;
-  color: rgba(74, 208, 255, 0.08);
-  transform: rotate(-12deg);
-  pointer-events: none;
-  font-family: var(--font-serif);
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
-.success-profile-row {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 2rem;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 1.25rem;
-}
-.success-avatar-img {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 1.5px solid var(--border);
-  object-fit: cover;
-  flex-shrink: 0;
-}
-.success-profile-info {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-.success-card-name-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.success-card-name {
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: var(--brand);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.success-card-linkedin {
-  display: inline-flex;
-  align-items: center;
-  color: #0077b5;
-  opacity: 0.8;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-  flex-shrink: 0;
-}
-.success-card-linkedin:hover {
-  opacity: 1;
-  transform: scale(1.15);
-}
-.success-card-category {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--cta);
-  letter-spacing: 0.02em;
-  margin-top: 0.2rem;
-}
-/* Pre-launch audit: center-align testimonial cards + larger LinkedIn icon */
-.success-card{text-align:center;}
-.success-card-top{justify-content:center;}
-.success-profile-row{flex-direction:column;align-items:center;gap:.75rem;}
-.success-profile-info{align-items:center;text-align:center;flex:0 0 auto;width:100%;}
-.success-card-name-row{justify-content:center;}
-.success-card-name{white-space:normal;overflow:visible;text-overflow:clip;}
-.success-card-linkedin svg,.card-linkedin-icon{width:18px !important;height:18px !important;}
-.growth-journey{align-items:center;text-align:center;}
-.growth-journey-arrow-down{padding-left:0;}
-.success-testimonial-section{align-items:center;}
-.success-testimonial-text{text-align:center;}
-.success-story-toggle-btn{align-self:center;}
-
-/* Growth Journey single-container */
-.growth-journey {
-  background: var(--canvas);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 1rem 1.25rem;
-  margin-bottom: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  transition: border-color 0.3s ease;
-}
-.success-card:hover .growth-journey {
-  border-color: rgba(0, 88, 158, 0.15);
-}
-.growth-journey-title {
-  font-size: 0.65rem;
-  font-weight: 800;
-  color: var(--ink-muted);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-bottom: 0.15rem;
-}
-.growth-journey-node {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--brand);
-  line-height: 1.3;
-}
-.growth-journey-node.node-before {
-  color: var(--ink-muted);
-  font-weight: 500;
-}
-.growth-journey-node.node-after {
-  color: var(--blue);
-  font-weight: 700;
-}
-.growth-journey-arrow-down {
-  display: flex;
-  align-items: center;
-  color: var(--blue);
-  padding-left: 0.1rem;
-  margin-block: 0.1rem;
-}
-.growth-journey-arrow-down svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 3;
-}
-
-/* Testimonial Section with Expand/Collapse */
-.success-testimonial-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-top: auto;
-}
-.success-testimonial-wrapper {
-  max-height: 4.5em; /* roughly 3 lines */
-  overflow: hidden;
-  position: relative;
-  transition: max-height 0.4s cubic-bezier(0.25, 1, 0.5, 1);
-}
-.success-testimonial-wrapper::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 1.5em;
-  background: linear-gradient(transparent, var(--surface));
-  pointer-events: none;
-  transition: opacity 0.3s ease;
-}
-.success-testimonial-text {
-  font-size: 0.88rem;
-  line-height: 1.5;
-  color: var(--ink-muted);
+.learner-story {
   margin: 0;
-  font-style: italic;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: clamp(1.25rem, 2vw, 2rem);
+  border: 1px solid #d6e5f1;
+  border-radius: 1.25rem;
+  background: #fff;
+  color: var(--navy);
+  box-shadow: var(--shadow-sm);
 }
-.success-card.expanded .success-testimonial-wrapper {
-  max-height: 350px; /* sufficiently large for full text */
+.learner-story blockquote {
+  margin: 0;
+  font: 400 clamp(1.1rem, 1.4vw, 1.3rem)/1.55 var(--font-serif);
 }
-.success-card.expanded .success-testimonial-wrapper::after {
-  opacity: 0;
-}
-.success-story-toggle-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--cta);
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
+.learner-story figcaption {
+  display: flex;
   align-items: center;
-  gap: 0.25rem;
-  transition: color 0.2s ease;
-  outline: none;
+  gap: .85rem;
+  border-top: 1px solid #d6e5f1;
+  padding-top: 1.25rem;
+  color: var(--blue);
+  font-size: .8rem;
 }
-.success-story-toggle-btn:hover {
-  color: var(--brand-mid);
+.learner-story img { border-radius: 50%; object-fit: cover; object-position: 50% 16%; }
+.learner-story strong { display: block; font-size: 1rem; color: var(--navy); }
+@media (max-width: 900px) {
+  .learner-stories { grid-template-columns: 1fr; max-width: 620px; margin-inline: auto; }
 }
-.success-story-toggle-btn span {
-  display: inline-block;
-  transition: transform 0.2s ease;
-}
-.success-story-toggle-btn:hover span {
-  transform: translateX(3px);
-}
-.success-card.expanded .success-story-toggle-btn span {
-  transform: rotate(-90deg);
-}
-@media (max-width: 600px) {
-  .success-card {
-    width: 310px;
-    padding: 1.5rem;
-  }
-  .success-marquee-container {
-    gap: 1rem;
-  }
-  .success-marquee-container::before,
-  .success-marquee-container::after {
-    width: 50px;
-  }
-}
-
 
 /* ── TIMELINE ROADMAP (HOW IT WORKS) REDESIGN ═══════════════ */
 #how .section-eyebrow {
@@ -2886,7 +2617,7 @@ a:focus-visible{outline:2px solid var(--cta);outline-offset:2px;border-radius:3p
 
 /* Prefers-reduced-motion — pause all marquee + pulse animations */
 @media(prefers-reduced-motion:reduce){
-  .marquee-track,.success-marquee-track,.track-1,.track-2{animation:none!important}
+  .marquee-track,.track-1,.track-2{animation:none!important}
   .footer-mc-dot,.nav-live-dot{animation:none!important}
   *{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
@@ -3047,19 +2778,6 @@ a:focus-visible{outline:2px solid var(--cta);outline-offset:2px;border-radius:3p
 
 /* ── RESPONSIVE FIXES — MOBILE (≤ 600px) ────────────────────────── */
 @media (max-width: 600px) {
-  /* Success cards — prevent horizontal overflow at small sizes */
-  .success-card {
-    width: min(310px, 85vw);
-    min-height: auto;     /* release fixed min-height on mobile */
-    padding: 1.5rem;
-  }
-
-  /* Success section fade gradients — tighten on tiny screens */
-  .success-marquee-container::before,
-  .success-marquee-container::after {
-    width: 40px;
-  }
-
   /* Trust logos — never overflow viewport edge */
   .trust-logos svg {
     max-width: min(110px, 35vw);
@@ -3078,10 +2796,6 @@ a:focus-visible{outline:2px solid var(--cta);outline-offset:2px;border-radius:3p
 
 /* ── RESPONSIVE FIXES — VERY SMALL (≤ 360px) ────────────────────── */
 @media (max-width: 360px) {
-  /* Success cards edge case */
-  .success-card {
-    width: min(280px, 90vw);
-  }
 
   /* Nav logo text — prevent overflow */
   .nav-logo-text {
@@ -3133,10 +2847,7 @@ a:focus-visible{outline:2px solid var(--cta);outline-offset:2px;border-radius:3p
   box-shadow: 0 8px 20px rgba(10, 42, 67, 0.1);
 }
 
-/* Success card hover — upgraded to shadow-md level */
-.success-card:hover {
-  box-shadow: var(--shadow-md), 0 16px 40px rgba(0, 88, 158, 0.06);
-}
+
 
 /* Placement card hover — subtle lift */
 .placement-card:hover {
@@ -3180,13 +2891,6 @@ a:focus-visible{outline:2px solid var(--cta);outline-offset:2px;border-radius:3p
   border-radius: 10px;
 }
 .cur-group-panels::-webkit-scrollbar-track { background: transparent; }
-
-/* Success marquee scrollbar — visually minimal */
-.success-marquee-track::-webkit-scrollbar { height: 4px; }
-.success-marquee-track::-webkit-scrollbar-thumb {
-  background: rgba(10, 42, 67, 0.12);
-  border-radius: 10px;
-}
 
 /* Modal — smoother backdrop entry */
 .overlay {
@@ -3337,257 +3041,33 @@ img {
   <div class="container">
     <div class="section-header fade-up">
       <p class="section-eyebrow">Success Stories</p>
-      <h2 class="t-h2">Where Our Graduates Are Now</h2>
-      <p class="section-sub">Verified career progression trajectories from non-device backgrounds into cross-functional MedTech leadership roles.</p>
+      <h2 class="t-h2">What changed for our first cohort?</h2>
+      <p class="section-sub">Three MedTech Immersion Program graduates share what they learned.</p>
     </div>
-    <div class="success-marquee-container fade-up">
-      <!-- Row 1: Left-to-Right / Right-to-Left -->
-      <div class="success-marquee-track track-1">
-        <div class="success-marquee-content">
-
-          <!-- ===== Anand Gupta  (consent + testimonial on file) ===== -->
-          <div class="success-card">
-            <div class="success-card-top">
-              <div class="success-badge-verified">
-                <span class="badge-dot-blue"></span> VERIFIED TRANSITION
-              </div>
-            </div>
-
-            <div class="success-profile-row">
-              <img src="assets/anand_gupta.png" alt="Anand Gupta" class="success-avatar-img" loading="lazy" decoding="async">
-              <div class="success-profile-info">
-                <div class="success-card-name-row">
-                  <span class="success-card-name">Anand Gupta</span>
-                  <a href="https://www.linkedin.com/in/anand-gupta-79326a66" target="_blank" rel="noopener noreferrer" class="success-card-linkedin" title="LinkedIn Profile">
-                    <svg class="card-linkedin-icon" viewBox="0 0 24 24" style="width: 14px; height: 14px; fill: currentColor;"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-                  </a>
-                </div>
-                <span class="success-card-category">MedTech Marketing → Founder</span>
-              </div>
-            </div>
-
-            <div class="growth-journey">
-              <span class="growth-journey-title">Growth Journey</span>
-              <span class="growth-journey-node node-before">Marketing Manager, Medtronic India</span>
-              <span class="growth-journey-arrow-down">
-                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="growth-journey-node node-after">Founder, Sarathi Consulting Solutions</span>
-            </div>
-
-            <div class="success-testimonial-section">
-              <div class="success-testimonial-wrapper">
-                <p class="success-testimonial-text">"After 18 years at Medtronic, I had deep product knowledge but needed to think like a business owner, not a marketing manager. MedSkills Catalyst helped me make that shift. The programme gave me frameworks for commercial strategy and market positioning that I use every day running my consulting practice. For anyone in MedTech thinking about entrepreneurship, it sharpens your thinking in ways corporate training rarely does."</p>
-              </div>
-              <button type="button" class="success-story-toggle-btn" onclick="toggleTestimonial(this)">Read Full Story <span>→</span></button>
-            </div>
-          </div>
-
-          <!-- Card: Vasudha Singh -->
-          <div class="success-card">
-            <div class="success-card-top">
-              <div class="success-badge-verified">
-                <span class="badge-dot-blue"></span> VERIFIED TRANSITION
-              </div>
-            </div>
-            
-            <div class="success-profile-row">
-              <img src="assets/vasudha_singh.png" alt="Vasudha Singh" class="success-avatar-img" loading="lazy" decoding="async">
-              <div class="success-profile-info">
-                <div class="success-card-name-row">
-                  <span class="success-card-name">Vasudha Singh</span>
-                  <a href="https://www.linkedin.com/in/vasudha-singh2503" target="_blank" rel="noopener noreferrer" class="success-card-linkedin" title="LinkedIn Profile">
-                    <svg class="card-linkedin-icon" viewBox="0 0 24 24" style="width: 14px; height: 14px; fill: currentColor;"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-                  </a>
-                </div>
-                <span class="success-card-category">Biotech → MedTech</span>
-              </div>
-            </div>
-            
-            <div class="growth-journey">
-              <span class="growth-journey-title">Growth Journey</span>
-              <span class="growth-journey-node node-before">Senior Territory Manager</span>
-              <span class="growth-journey-arrow-down">
-                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="growth-journey-node node-after">Zonal Account Manager</span>
-            </div>
-
-            <div class="success-testimonial-section">
-              <div class="success-testimonial-wrapper">
-                <p class="success-testimonial-text">"I was a sales representative when I joined, and my goal was to grow into a more senior commercial role. The founders of MedSkills Catalyst helped me understand account strategy, not just account management. The Stratafix portfolio at Johnson & Johnson demands a different kind of thinking from field sales, and their mentorship prepared me for that. If you're in pharma or an entry-level MedTech field role and want to move up, this is where you start."</p>
-              </div>
-              <button type="button" class="success-story-toggle-btn" onclick="toggleTestimonial(this)">Read Full Story <span>→</span></button>
-            </div>
-          </div>
-
-          <!-- Card: Shivam Tiwari -->
-          <div class="success-card">
-            <div class="success-card-top">
-              <div class="success-badge-verified">
-                <span class="badge-dot-blue"></span> VERIFIED TRANSITION
-              </div>
-            </div>
-            
-            <div class="success-profile-row">
-              <img src="assets/shivam_tiwari.png" alt="Shivam Tiwari" class="success-avatar-img" loading="lazy" decoding="async">
-              <div class="success-profile-info">
-                <div class="success-card-name-row">
-                  <span class="success-card-name">Shivam Tiwari</span>
-                  <a href="https://www.linkedin.com/in/shivam-tiwari-41a4331a0" target="_blank" rel="noopener noreferrer" class="success-card-linkedin" title="LinkedIn Profile">
-                    <svg class="card-linkedin-icon" viewBox="0 0 24 24" style="width: 14px; height: 14px; fill: currentColor;"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-                  </a>
-                </div>
-                <span class="success-card-category">Clinical Support → Territory Management</span>
-              </div>
-            </div>
-            
-            <div class="growth-journey">
-              <span class="growth-journey-title">Growth Journey</span>
-              <span class="growth-journey-node node-before">Product Specialist / Field Clinical Specialist</span>
-              <span class="growth-journey-arrow-down">
-                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="growth-journey-node node-after">Territory Manager</span>
-            </div>
-
-            <div class="success-testimonial-section">
-              <div class="success-testimonial-wrapper">
-                <p class="success-testimonial-text">"Coming from a clinical background, the commercial side of MedTech felt like a different language. The founders of MedSkills Catalyst taught me how to think like a Territory Manager. The training on cardiovascular devices and commercial strategy directly prepared me for my current role at Abbott. I would not have made this transition as quickly on my own without the guidance and mentorship from the MedSkills Catalyst founders."</p>
-              </div>
-              <button type="button" class="success-story-toggle-btn" onclick="toggleTestimonial(this)">Read Full Story <span>→</span></button>
-            </div>
-          </div>
-
-        </div>
-      </div>
-      
-      <!-- Row 2: Right-to-Left -->
-      <div class="success-marquee-track track-2">
-        <div class="success-marquee-content">
-
-          <!-- Card: Garvita Khurana -->
-          <div class="success-card">
-            <div class="success-card-top">
-              <div class="success-badge-verified">
-                <span class="badge-dot-blue"></span> VERIFIED TRANSITION
-              </div>
-            </div>
-            
-            <div class="success-profile-row">
-              <img src="assets/garvita_khurana.png" alt="Garvita Khurana" class="success-avatar-img" loading="lazy" decoding="async">
-              <div class="success-profile-info">
-                <div class="success-card-name-row">
-                  <span class="success-card-name">Garvita Khurana</span>
-                  <a href="https://www.linkedin.com/in/garvita-khurana-33b60434" target="_blank" rel="noopener noreferrer" class="success-card-linkedin" title="LinkedIn Profile">
-                    <svg class="card-linkedin-icon" viewBox="0 0 24 24" style="width: 14px; height: 14px; fill: currentColor;"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-                  </a>
-                </div>
-                <span class="success-card-category">Sales → Product Management</span>
-              </div>
-            </div>
-            
-            <div class="growth-journey">
-              <span class="growth-journey-title">Growth Journey</span>
-              <span class="growth-journey-node node-before">Senior Territory Sales Manager</span>
-              <span class="growth-journey-arrow-down">
-                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="growth-journey-node node-after">Product Manager</span>
-            </div>
-
-            <div class="success-testimonial-section">
-              <div class="success-testimonial-wrapper">
-                <p class="success-testimonial-text">"I spent years in sales and assumed product management was an entirely different world. The founders of MedSkills Catalyst helped me see the connection. Their mentorship gave me a structured way to think about product development, clinical workflows, and what it actually takes to bring a device to market. That grounding is why I was able to make the switch to a Product Manager role at Teleflex."</p>
-              </div>
-              <button type="button" class="success-story-toggle-btn" onclick="toggleTestimonial(this)">Read Full Story <span>→</span></button>
-            </div>
-          </div>
-
-          <!-- ===== Sandeep Kumar  (consent + testimonial on file) ===== -->
-          <div class="success-card">
-            <div class="success-card-top">
-              <div class="success-badge-verified">
-                <span class="badge-dot-blue"></span> VERIFIED TRANSITION
-              </div>
-            </div>
-
-            <div class="success-profile-row">
-              <img src="assets/sandeep_kumar.png" alt="Sandeep Kumar" class="success-avatar-img" loading="lazy" decoding="async">
-              <div class="success-profile-info">
-                <div class="success-card-name-row">
-                  <span class="success-card-name">Sandeep Kumar</span>
-                  <a href="https://www.linkedin.com/in/sandeep-kumar-3378911a" target="_blank" rel="noopener noreferrer" class="success-card-linkedin" title="LinkedIn Profile">
-                    <svg class="card-linkedin-icon" viewBox="0 0 24 24" style="width: 14px; height: 14px; fill: currentColor;"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-                  </a>
-                </div>
-                <span class="success-card-category">Key Accounts → Regional Sales</span>
-              </div>
-            </div>
-
-            <div class="growth-journey">
-              <span class="growth-journey-title">Growth Journey</span>
-              <span class="growth-journey-node node-before">Senior Key Account Manager, Ortho Clinical Diagnostics</span>
-              <span class="growth-journey-arrow-down">
-                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="growth-journey-node node-after">Regional Sales Manager, Diasorin</span>
-            </div>
-
-            <div class="success-testimonial-section">
-              <div class="success-testimonial-wrapper">
-                <p class="success-testimonial-text">"Moving from key account management to a regional sales role is a real step up, and I needed to think differently about team leadership and commercial planning. MedSkills Catalyst gave me that. The programme is not just about selling — it builds how you think about markets and growth. That preparation made a difference when I stepped into the RSM role at Diasorin."</p>
-              </div>
-              <button type="button" class="success-story-toggle-btn" onclick="toggleTestimonial(this)">Read Full Story <span>→</span></button>
-            </div>
-          </div>
-
-          <!-- ===== Pramit Shrestha  ⚠️ DO NOT PUBLISH YET =====
-               TODO 1: replace the placeholder quote below with Pramit's OWN words.
-               TODO 2: obtain a signed consent letter from Pramit like the other two before going live.
-               Journey below is taken from his public LinkedIn — confirm it's how he wants to be framed. -->
-          <div class="success-card">
-            <div class="success-card-top">
-              <div class="success-badge-verified">
-                <span class="badge-dot-blue"></span> VERIFIED TRANSITION
-              </div>
-            </div>
-
-            <div class="success-profile-row">
-              <img src="assets/pramit_shrestha.png" alt="Pramit Shrestha" class="success-avatar-img" loading="lazy" decoding="async">
-              <div class="success-profile-info">
-                <div class="success-card-name-row">
-                  <span class="success-card-name">Pramit Shrestha</span>
-                  <a href="https://www.linkedin.com/in/pramit-shrestha/" target="_blank" rel="noopener noreferrer" class="success-card-linkedin" title="LinkedIn Profile">
-                    <svg class="card-linkedin-icon" viewBox="0 0 24 24" style="width: 14px; height: 14px; fill: currentColor;"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-                  </a>
-                </div>
-                <span class="success-card-category">Territory Management → Sales Leadership</span>
-              </div>
-            </div>
-
-            <div class="growth-journey">
-              <span class="growth-journey-title">Growth Journey</span>
-              <span class="growth-journey-node node-before">Territory Manager, Werfen</span>
-              <span class="growth-journey-arrow-down">
-                <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="growth-journey-node node-after">Sales Team Leader, Werfen</span>
-            </div>
-
-            <div class="success-testimonial-section">
-              <div class="success-testimonial-wrapper">
-                <p class="success-testimonial-text">"I'd spent years building my career in field sales, so I assumed the next step would come naturally. But moving into leadership was a completely different challenge. It wasn't just about selling anymore—it was about leading people, thinking strategically, and understanding the bigger picture. MedSkills Catalyst helped me build that commercial mindset and gave me the confidence to take on the role. Looking back, the move from Territory Manager to Sales Team Leader at Werfen felt like a well-prepared step rather than a jump into the unknown."</p>
-              </div>
-              <button type="button" class="success-story-toggle-btn" onclick="toggleTestimonial(this)">Read Full Story <span>→</span></button>
-            </div>
-          </div>
-
-        </div>
-      </div>
+    <div class="learner-stories">
+      <figure class="learner-story">
+        <blockquote>“I got a better understanding of how hospitals and healthcare organizations purchase devices, and how regulatory compliance connects with the actual commercialization of a product.”</blockquote>
+        <figcaption>
+          <img src="assets/face-gursheen.jpg" alt="" width="56" height="56" loading="lazy">
+          <div><strong>Gursheen</strong>MedTech Immersion Program</div>
+        </figcaption>
+      </figure>
+      <figure class="learner-story">
+        <blockquote>“I gained a wider view of Medtech not only from sales, marketing but also newer options like Clinical applications specialist, Supply Chain…”</blockquote>
+        <figcaption>
+          <img src="assets/face-simar.jpg" alt="" width="56" height="56" loading="lazy">
+          <div><strong>Simarpreet</strong>MedTech Immersion Program</div>
+        </figcaption>
+      </figure>
+      <figure class="learner-story">
+        <blockquote>“Before joining MedSkills Catalyst, I had a limited understanding of MedTech. Now, I understand that it is a collaborative ecosystem involving patients, doctors, biomedical engineers, hospitals, manufacturers, distributors, and regulators.”</blockquote>
+        <figcaption>
+          <img src="assets/face-khushi.jpg" alt="" width="56" height="56" loading="lazy">
+          <div><strong>Khushi</strong>MedTech Immersion Program</div>
+        </figcaption>
+      </figure>
     </div>
-      </div>
-    </div>
+    <p style="text-align:center;margin-top:2rem"><a class="btn btn--amber" href="/alumni">Explore the certificate directory →</a></p>
   </div>
 </section>
 
@@ -4670,17 +4150,6 @@ END PLACEMENT HIDDEN -->
 </div>
 <script type="text/javascript" src="https://assets.calendly.com/assets/external/widget.js" async></script>
 <script>
-function toggleTestimonial(btn) {
-  const card = btn.closest('.success-card');
-  if (!card) return;
-  const isExpanded = card.classList.toggle('expanded');
-  if (isExpanded) {
-    btn.innerHTML = 'Show Less <span>↑</span>';
-  } else {
-    btn.innerHTML = 'Read Full Story <span>→</span>';
-  }
-}
-
 function toggleMobileMenu() {
   const drawer = document.getElementById('mobile-menu-drawer');
   const backdrop = document.getElementById('mobile-menu-backdrop');
@@ -5027,133 +4496,6 @@ document.querySelectorAll('[data-stagger]').forEach(function(parent){
 function revealInView(){document.querySelectorAll('.fade-up:not(.visible)').forEach(function(el){if(el.getBoundingClientRect().top < window.innerHeight*0.9){el.classList.add('visible');io.unobserve(el);}});}
 revealInView();window.addEventListener('load',revealInView);
 
-/* Success stories: horizontal scroll with one-time IntersectionObserver auto-scroll + drag-to-scroll */
-(function(){
-  function autoOnce(row){
-    let stopped = false;
-    let autoStarted = false;
-    
-    function stop(){
-      if (!stopped) {
-        stopped = true;
-      }
-    }
-    
-    // Stop on manual interactions
-    row.addEventListener('wheel', stop, {passive:true});
-    row.addEventListener('touchstart', stop, {passive:true});
-    row.addEventListener('touchmove', stop, {passive:true});
-    row.addEventListener('pointerdown', stop, {passive:true});
-    row.addEventListener('mousedown', stop, {passive:true});
-    row.addEventListener('keydown', function(e) {
-      if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
-        stop();
-      }
-    }, {passive:true});
-
-    // Drag-to-scroll implementation (Desktop)
-    let isDown = false;
-    let startX;
-    let scrollLeftVal;
-
-    row.addEventListener('mousedown', (e) => {
-      if (e.target.closest('a') || e.target.closest('button')) return;
-      isDown = true;
-      row.style.cursor = 'grabbing';
-      startX = e.pageX - row.offsetLeft;
-      scrollLeftVal = row.scrollLeft;
-      stop();
-    });
-
-    row.addEventListener('mouseleave', () => {
-      isDown = false;
-      row.style.cursor = 'grab';
-    });
-
-    row.addEventListener('mouseup', () => {
-      isDown = false;
-      row.style.cursor = 'grab';
-    });
-
-    row.addEventListener('mousemove', (e) => {
-      if (!isDown) return;
-      e.preventDefault();
-      const x = e.pageX - row.offsetLeft;
-      const walk = (x - startX) * 1.5;
-      row.scrollLeft = scrollLeftVal - walk;
-    });
-
-    // Make cursor grab by default
-    row.style.cursor = 'grab';
-
-    // IntersectionObserver to auto-scroll once when section becomes visible
-    row.startAutoScroll = function() {
-      if (autoStarted) return;
-      autoStarted = true;
-      
-      const overflow = row.scrollWidth - row.clientWidth;
-      if (overflow <= 0) return;
-
-      // Keep track of scroll position as a float to prevent subpixel rounding jitter,
-      // which causes freezing/lagging on high refresh rate (e.g. 120Hz ProMotion) devices.
-      let currentScroll = row.scrollLeft;
-      let lastTime = 0;
-
-      function step(timestamp) {
-        if (stopped) return;
-        if (!lastTime) lastTime = timestamp;
-        const elapsed = timestamp - lastTime;
-        const delta = Math.min(elapsed, 30);
-        lastTime = timestamp;
-
-        // Slow comfortable speed: ~0.8px per 16.7ms (approx 0.048px per ms)
-        const stepAmount = 0.048 * delta;
-        currentScroll += stepAmount;
-
-        if (currentScroll + row.clientWidth >= row.scrollWidth - 1) {
-          row.scrollLeft = row.scrollWidth - row.clientWidth;
-          return; // Stop at the end without loop or jump
-        }
-
-        row.scrollLeft = Math.round(currentScroll);
-        requestAnimationFrame(step);
-      }
-      requestAnimationFrame(step);
-    };
-  }
-
-  // Observe the parent container for viewport entry
-  const targetSec = document.getElementById('success-stories');
-  document.querySelectorAll('.success-marquee-track').forEach(autoOnce);
-
-  if (targetSec && 'IntersectionObserver' in window) {
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          // Wait 2 seconds before starting the gentle auto-scroll
-          setTimeout(() => {
-            document.querySelectorAll('.success-marquee-track').forEach(row => {
-              if (row && typeof row.startAutoScroll === 'function') {
-                row.startAutoScroll();
-              }
-            });
-          }, 2000);
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.1 });
-    observer.observe(targetSec);
-  } else {
-    // Fallback if IntersectionObserver not supported
-    setTimeout(() => {
-      document.querySelectorAll('.success-marquee-track').forEach(row => {
-        if (row && typeof row.startAutoScroll === 'function') {
-          row.startAutoScroll();
-        }
-      });
-    }, 2000);
-  }
-})();
 /* Hero caption: rotate through the curriculum module names */
 const HERO_ROTATE = ['Foundations of Medical Devices','Healthcare & Stakeholders','Consultative Device Selling','Portfolio & Competitive Selling','Distribution & Supply Chain','Clinical Data & Regulatory','Leadership & Careers'];
 const heroRotEl = document.getElementById('heroRotatingText');

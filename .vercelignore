@@ -11,3 +11,5 @@ supabase/.temp/
 tsconfig.tsbuildinfo
 *.backup
 *.backup.gz
+node_modules
+.git
