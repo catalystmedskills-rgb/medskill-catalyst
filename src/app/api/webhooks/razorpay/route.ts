@@ -123,6 +123,18 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
+      // Payment links and other sales on the same Razorpay account also land
+      // here. Accept those, or Razorpay retries and then disables the webhook.
+      if (!(await db.paymentTransaction.findFirst({ where: { provider_order_id: payment.order_id }, select: { id: true } }))) {
+        // A workshop order that arrives while the workshop is switched off must be redelivered, not dropped.
+        if (await db.workshopBooking.findUnique({ where: { orderId: payment.order_id }, select: { id: true } })) {
+          return NextResponse.json({ ok: false, retry: true }, { status: 500 });
+        }
+        console.error("[rzp webhook] captured payment has no matching order here", payment.id, payment.order_id);
+        await markProcessed();
+        return NextResponse.json({ ok: true, unmatched: true });
+      }
+
       const result = await settleCapturedPayment({
         orderId: payment.order_id,
         paymentId: payment.id,
