@@ -7,7 +7,7 @@ import {
   fullNameField,
   normalizeIndianMobile,
 } from "@/src/modules/masterclass/schema";
-import { EVENT, PRICE, mode } from "@/src/modules/workshop/event";
+import { CONSENT, EVENT, PRICE, mode } from "@/src/modules/workshop/event";
 
 const schema = z.object({
   name: fullNameField,
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
           amount: PRICE,
           whatsapp: !!whatsapp,
           followup: !!followup,
-          consentVersion: "foundation-v1",
+          consentVersion: CONSENT,
         },
       });
       if (

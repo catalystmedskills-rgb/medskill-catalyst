@@ -1,6 +1,8 @@
 import { db } from "@/src/lib/db";
 import { requireStaff } from "@/src/lib/auth";
 import { EVENT, mode } from "@/src/modules/workshop/event";
+import { whatsappReady } from "@/src/modules/workshop/whatsapp";
+import { groupInvite } from "@/src/modules/workshop/confirmation";
 import { deliver } from "@/src/modules/workshop/mail";
 import { revalidatePath } from "next/cache";
 
@@ -47,9 +49,12 @@ export default async function WorkshopAdmin() {
   });
   const active = all.filter((b) => b.paid && !b.refunded);
   const revenue = active.reduce((sum, b) => sum + b.amount, 0) / 100;
-  const due = active
+  const waReady = whatsappReady();
+  const pending = active
     .flatMap((b) => b.messages)
     .filter((m) => !m.sent && m.attempts < 8 && m.due <= new Date());
+  const due = pending.filter(m => waReady || !m.kind.startsWith("wa_"));
+  const held = pending.length - due.length;
   const sources = Array.from(
     new Set(
       all.map((b) =>
@@ -82,6 +87,12 @@ export default async function WorkshopAdmin() {
             </p>
           );
         })}
+      </div>
+      <div className="rounded border p-4">
+        <h2 className="font-semibold">January delivery</h2>
+        <p>Group invitation {groupInvite() ? "configured" : "hidden"} · WhatsApp {waReady ? "configured" : "paused"} · {held} WhatsApp messages held</p>
+        <p>{active.filter(b=>b.attended1).length} attended Day 1 · {active.filter(b=>b.attended2).length} attended Day 2</p>
+        <p>Queued now · {due.filter(m=>!m.kind.startsWith("wa_")).length} email · {due.filter(m=>m.kind.startsWith("wa_")).length} WhatsApp</p>
       </div>
       <form action={retry}>
         <button

@@ -1,187 +1,329 @@
-import { notFound } from "next/navigation";
-import { whatsappReady } from "@/src/modules/workshop/whatsapp";
-import { Directory } from "@/src/modules/workshop/directory";
-import { mode } from "@/src/modules/workshop/event";
-import Booking from "./booking";
+import { StickyRegister, WorkshopEvents } from "./events";
+import { finishTime, pageState } from "@/src/modules/workshop/event";
+
 import "./workshop.css";
 export const dynamic = "force-dynamic";
+const notify =
+  "https://wa.me/918800665154?text=" +
+  encodeURIComponent(
+    "Hi, please tell me when registration opens for the MedTech Foundations workshop on 23 and 24 January.",
+  );
+const title = "Find out which MedTech jobs fit your degree";
+const description =
+  "Two live evenings on Zoom, 23 and 24 January 2027 at 6 PM IST. ₹2,500 for both.";
 export const metadata = {
   title: "MedTech Foundations | Live workshop, 23–24 January 2027",
-  description:
-    "Explore medical devices and careers in MedTech over two live evenings with MedSkills Catalyst. ₹2,500 for both days.",
+  description,
+  openGraph: {
+    title,
+    description,
+    url: "https://www.medskillscatalyst.com/workshop",
+    siteName: "MedSkills Catalyst",
+    type: "website",
+    images: [
+      {
+        url: "https://www.medskillscatalyst.com/workshop/january/welcome.jpg",
+        width: 1200,
+        height: 680,
+        alt: "MedTech Foundations, 23 and 24 January 2027",
+      },
+    ],
+  },
+  twitter: { card: "summary_large_image" },
   robots: { index: false, follow: false },
 };
-export default function Workshop() {
-  // Not announced yet: the page stays a 404 until the workshop is switched on.
-  if (
-    process.env.WORKSHOP_PROTOTYPE !== "true" &&
-    process.env.FOUNDATION_ENABLED !== "true"
-  )
-    notFound();
-  const state = process.env.WORKSHOP_PROTOTYPE === "true" ? "preview" : mode();
+export default async function Workshop({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(await searchParams))
+    if (
+      /^utm_(source|medium|campaign|content)$/.test(k) &&
+      typeof v === "string"
+    )
+      params.set(k, v.slice(0, 100));
+  const register = "/workshop/register" + (params.size ? "?" + params : "");
+  const state = pageState();
+  const soon = state === "soon";
+  const open = state !== "closed" && !soon;
+  const finish = finishTime();
+  const time = finish ? `6 PM to ${finish} IST` : "6 PM IST";
   return (
     <main className="foundation">
+      <WorkshopEvents live={state === "live"} />
       <header>
-        <a className="wordmark" href="/">
+        <a href="/" className="brand">
           <img
-            src="/brand/logo/MedSkills-Catalyst_Logo-01.svg"
             alt=""
-            width="44"
+            width="34"
+            height="34"
+            src="/brand/logo/MedSkills-Catalyst_Logo-01.svg"
           />
           MedSkills Catalyst
         </a>
-        <nav>
-          <a href="#agenda">What you’ll learn</a>
-          <a href="#alumni">Alumni</a>
-          <a href="#questions">FAQ</a>
-        </nav>
-        <a className="book" href="#book">
-          {state === "closed" ? "Closed" : "Join for ₹2,500"} ↗
-        </a>
+        <a href="#agenda">Schedule</a>
       </header>
-      <section className="opening">
-        <div>
-          <small>Live online workshop · 23–24 Jan 2027</small>
-          <h1>
-            Which <em>MedTech</em> role fits your pharma degree?
-          </h1>
-          <p>
-            Follow a patient monitor from the factory to a hospital. Meet the
-            roles along the way and find two you’d like to explore.
-          </p>
-          <div className="when">
-            Saturday &amp; Sunday <i /> 6 PM IST both days
+      <div className="layout">
+        <aside>
+          <div className="poster" aria-hidden="true">
+            <div>
+              MedSkills Catalyst <span>JAN ’27</span>
+            </div>
+            MedTech
+            <br />
+            <em>Foundations</em>
+            <img src="/workshop/stent.svg" alt="" width="480" height="330" />
           </div>
-          <a href="#book" className="book">
-            {state === "closed"
-              ? "Booking closed"
-              : "Join both days for ₹2,500"}{" "}
-            →
-          </a>
-          <p className="note">
-            First New Year offer · Regular Foundation module fee ₹20,000
-          </p>
-        </div>
-        <figure>
-          <img
-            src="/workshop/device-theatre.webp"
-            alt="Illustration of a patient monitor in an operating theatre"
-          />
-          <figcaption>Patient monitoring · Operating theatre</figcaption>
-        </figure>
-      </section>
-      <div className="blue">
-        <section id="agenda">
-          <small>MedTech Foundation Orientation</small>
-          <h2>One device, two evenings.</h2>
-          <div className="days">
-            {[
-              [
-                "maker",
-                "Sat 23 Jan",
-                "What kind of device is it?",
-                "Compare a monitor, a stent and a diagnostic test. Explore device categories, specialties and Class A–D risk levels. Build a map of the devices you’d like to work with.",
-              ],
-              [
-                "hospital",
-                "Sun 24 Jan",
-                "Who gets it into a hospital?",
-                "Trace Indian manufacturing, imports and distribution. Compare roles in product sales, clinical applications and supply chain. Pick two job titles and a skill to practise for each.",
-              ],
-            ].map(([img, date, title, desc]) => (
-              <article key={img}>
-                <img src={"/workshop/device-" + img + ".webp"} alt="" />
-                <div>
-                  <small>{date} · 6 PM IST</small>
-                  <h3>{title}</h3>
-                  <p>{desc}</p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      </div>
-      <section>
-        <small>From the MedTech Immersion Program</small>
-        <h2>What earlier learners discovered</h2>
-        <div className="voices">
-          {[
-            [
-              "gursheen",
-              "Gursheen",
-              "I got a better understanding of how hospitals and healthcare organizations purchase devices, and how regulatory compliance connects with the actual commercialization of a product.",
-            ],
-            [
-              "simar",
-              "Simarpreet",
-              "I gained a wider view of Medtech not only from sales, marketing but also newer options like Clinical applications specialist, Supply Chain…",
-            ],
-            [
-              "khushi",
-              "Khushi",
-              "Before joining MedSkills Catalyst, I had a limited understanding of MedTech. Now, I understand that it is a collaborative ecosystem involving patients, doctors, biomedical engineers, hospitals, manufacturers, distributors, and regulators.",
-            ],
-          ].map(([img, name, quote]) => (
-            <figure key={img}>
-              <blockquote>“{quote}”</blockquote>
-              <figcaption>
-                <img src={"/assets/face-" + img + ".jpg"} alt="" />
-                {name}
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-      </section>
-      <section id="alumni">
-        <small>Certificate directory</small>
-        <h2>Meet our learners and interns</h2>
-        <p>
-          MedSkills has offered internships in previous cohorts. This workshop
-          does not guarantee an internship or a job.
-        </p>
-        <Directory />
-      </section>
-      <section id="questions">
-        <small>Before you register</small>
-        <h2>Common questions</h2>
-        {[
-          [
-            "Can I join if I’m still in college?",
-            "Yes. The workshop is designed for pharmacy and life science students, recent graduates and people exploring a move into MedTech.",
-          ],
-          [
-            "What does ₹2,500 cover?",
-            "One payment covers both live sessions of our Foundation module. The regular module fee is ₹20,000. This first New Year offer is for the January 23–24 workshop only.",
-          ],
-          [
-            "How will I join?",
-            "Once your payment is confirmed, we’ll email both private Zoom links. Each session starts at 6 PM India time.",
-          ],
-          [
-            "Do I have to join the Immersion Program?",
-            "No. You can take this workshop on its own. The ₹25,000 MedTech Immersion Program is a separate, optional course.",
-          ],
-        ].map(([q, a]) => (
-          <details key={q}>
-            <summary>{q}</summary>
-            <p>{a}</p>
-          </details>
-        ))}
-      </section>
-      <div className="blue">
-        <section id="book">
-          <div>
-            <small>23 &amp; 24 January 2027 · 6 PM IST</small>
-            <h2>Join the Foundation workshop</h2>
-            <h3>₹2,500 total for both days</h3>
-            <p>Live on Zoom · One payment</p>
+          <div className="host">
+            <h2>Hosted by</h2>
+            <a className="brand" href="/">
+              <img
+                alt=""
+                width="28"
+                height="28"
+                src="/brand/logo/MedSkills-Catalyst_Logo-01.svg"
+              />
+              MedSkills Catalyst
+            </a>
             <a href="mailto:info@medskillscatalyst.com">
-              info@medskillscatalyst.com
+              Contact the organiser ↗
             </a>
           </div>
-          <Booking state={state} wa={state === "preview" || whatsappReady()} />
-        </section>
+        </aside>
+        <article>
+          <div className="intro">Two-day live workshop</div>
+          <h1>Find out which MedTech jobs fit your degree</h1>
+          <p className="outcome">
+            Leave with two jobs to aim for and one skill to work on for each.
+          </p>
+          <div className="fact">
+            <div className="date" aria-hidden="true">
+              <span>JAN</span>23
+            </div>
+            <div>
+              23 &amp; 24 January 2027
+              <small>Saturday and Sunday, {time}</small>
+            </div>
+          </div>
+          <div className="fact">
+            <div className="video">
+              <svg
+                viewBox="0 0 24 24"
+                width="21"
+                height="21"
+                aria-hidden="true"
+                fill="currentColor"
+              >
+                <path d="M2 6h10a3 3 0 0 1 3 3v9H5a3 3 0 0 1-3-3zm15 4 5-4v12l-5-4z" />
+              </svg>
+            </div>
+            Live on Zoom
+          </div>
+          <section className="registration">
+            <h2>
+              {soon
+                ? "Registration opens soon"
+                : open
+                  ? "Registration"
+                  : "Registration closed"}
+            </h2>
+            {soon && (
+              <>
+                <div className="price">
+                  <div>
+                    <strong>₹2,500</strong> for both days
+                  </div>
+                </div>
+                <p>
+                  Message us on WhatsApp and we’ll tell you when you can
+                  register.
+                </p>
+                <a
+                  className="book"
+                  href={notify}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Message us on WhatsApp
+                </a>
+                <small>+91 88006 65154</small>
+              </>
+            )}
+            {open && (
+              <>
+                <div className="price">
+                  <div>
+                    <strong>₹2,500</strong> for both days
+                  </div>
+                </div>
+                <a id="book" className="book" href={register}>
+                  Register
+                </a>
+              </>
+            )}
+          </section>
+          <section>
+            <h2>About the workshop</h2>
+            <p>
+              What can you do with a pharmacy degree at a MedTech company?
+            </p>
+            <p>
+              When a hospital needs new patient monitors, a sales rep finds out
+              what the ward needs and prepares a quote. Once the monitors
+              arrive, a clinical applications specialist shows the nurses how to
+              use them.
+            </p>
+            <p>
+              Over two evenings, we’ll look at jobs like these and the skills
+              each one calls for. You can join while you’re still in college,
+              after graduation or if you’re thinking of switching from pharma.
+            </p>
+          </section>
+          <section id="agenda">
+            <h2>Workshop schedule</h2>
+            <h3>
+              Saturday, 23 January <span>{time}</span>
+            </h3>
+            <p>
+              What makes a stent different from a patient monitor or a
+              diagnostic test? We’ll compare how hospitals use each one and how
+              MedTech products are grouped by risk. You’ll pick one device to
+              follow on Sunday.
+            </p>
+            <h3>
+              Sunday, 24 January <span>{time}</span>
+            </h3>
+            <p>
+              Who makes your device, who sells it and who trains the hospital
+              staff? Trace its route to an Indian hospital, then shortlist two
+              jobs and identify one skill to work on for each.
+            </p>
+          </section>
+          <section>
+            <h2>Who runs MedSkills Catalyst</h2>
+            <div className="founder">
+              <img
+                src="/assets/gagan_victor.jpg"
+                alt=""
+                width="56"
+                height="56"
+              />
+              <div>
+                <b>Gagan Victor</b>
+                <small>
+                  Co-Founder and Program Director. Formerly at Pfizer, BMS,
+                  Medtronic and Stryker.
+                </small>
+              </div>
+            </div>
+          </section>
+          <section id="alumni">
+            <h2>From our MedTech Immersion students</h2>
+            {[
+              [
+                "gursheen",
+                "Gursheen",
+                "I got a better understanding of how hospitals and healthcare organizations purchase devices, and how regulatory compliance connects with the actual commercialization of a product.",
+              ],
+              [
+                "simar",
+                "Simarpreet",
+                "I gained a wider view of Medtech not only from sales, marketing but also newer options like Clinical applications specialist, Supply Chain…",
+              ],
+              [
+                "khushi",
+                "Khushi",
+                "Before joining MedSkills Catalyst, I had a limited understanding of MedTech. Now, I understand that it is a collaborative ecosystem involving patients, doctors, biomedical engineers, hospitals, manufacturers, distributors, and regulators.",
+              ],
+            ].map(([img, name, quote]) => (
+              <figure key={img}>
+                <blockquote>“{quote}”</blockquote>
+                <figcaption>
+                  <img src={"/assets/face-" + img + ".jpg"} alt="" />
+                  {name}
+                </figcaption>
+              </figure>
+            ))}
+
+            <a
+              href="https://www.medskillscatalyst.com/alumni"
+              target="_blank"
+              rel="noreferrer"
+            >
+              View the alumni directory ↗
+            </a>
+          </section>
+          <section className="faq">
+            <h2>Questions about the workshop</h2>
+            <details>
+              <summary>Can I join with a life sciences degree?</summary>
+              <p>
+                Yes. We start with the basics of MedTech. You can also
+                join if you’re still studying.
+              </p>
+            </details>
+            <details>
+              <summary>Is this part of the Immersion Program?</summary>
+              <p>
+                You’re signing up for the Foundation module only. The MedTech
+                Immersion Program is a separate course and costs ₹25,000.
+              </p>
+            </details>
+            <details>
+              <summary>Does the workshop include an internship?</summary>
+              <p>
+                No. Some past students have done internships through MedSkills
+                Catalyst, but we don’t promise internships or jobs.
+              </p>
+            </details>
+            <details>
+              <summary>Will I get a recording or a certificate?</summary>
+              <p>
+                No. The workshop is live, and it doesn’t include a recording or
+                a certificate. If you miss Saturday, come on Sunday and we’ll
+                help you catch up at the start.
+              </p>
+            </details>
+            <details>
+              <summary>Can I get a refund?</summary>
+              <p>
+                Fees are non-refundable. If something goes wrong, write to us
+                and we’ll review your request, but we can’t promise a refund.{" "}
+                <a href="/refund-policy.html">Read the refund policy</a>
+              </p>
+            </details>
+          </section>
+          {open && (
+            <a href={register} className="book return">
+              Register · ₹2,500
+            </a>
+          )}
+          {soon && (
+            <a
+              className="book return"
+              href={notify}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Tell me when registration opens
+            </a>
+          )}
+          <a
+            className="chat"
+            href="https://wa.me/918800665154"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Ask us on WhatsApp: +91 88006 65154 ↗
+          </a>
+          <a className="contact" href="mailto:info@medskillscatalyst.com">
+            Email MedSkills Catalyst ↗
+          </a>
+        </article>
       </div>
+      {open && <StickyRegister href={register} />}
     </main>
   );
 }

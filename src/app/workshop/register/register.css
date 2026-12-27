@@ -1,0 +1,204 @@
+.foundation.signup {
+  background: #fff;
+  padding: 36px 20px 60px;
+  min-height: 100svh;
+}
+.signup .sheet {
+  max-width: 460px;
+  margin: auto;
+}
+.signup .dismiss {
+  position: fixed;
+  right: 24px;
+  top: 22px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #eef2f6;
+  color: #344960;
+  text-align: center;
+  font: 26px/35px Arial;
+  z-index: 2;
+}
+.signup .preview {
+  font-size: 13px;
+  color: #415c74;
+  margin-bottom: 12px;
+}
+.signup h1 {
+  font-size: 32px;
+  letter-spacing: -0.045em;
+  margin: 0 0 20px;
+  outline: none;
+}
+.signup .eventrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #dfe6ec;
+  margin-bottom: 20px;
+}
+.signup .mini {
+  background: #06478b url(/workshop/stent.svg) center 34px/100% auto no-repeat;
+  color: white;
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  padding: 9px 6px;
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  flex: none;
+}
+.signup .mini i {
+  font-family: "Inter Tight";
+}
+.signup .eventrow small {
+  font-size: 14px;
+  margin-top: 1px;
+}
+.signup h2,
+.signup legend {
+  font-size: 19px;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.signup form {
+  padding: 0;
+  gap: 13px;
+}
+.signup form label {
+  font-weight: 600;
+}
+.signup form :is(input:not([type="checkbox"]), select) {
+  background: #f2f5f8;
+  border: 1px solid transparent;
+  min-height: 43px;
+  border-radius: 10px;
+  color: var(--navy);
+}
+.signup form label:has(input[type="checkbox"]) {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.42;
+  padding-left: 26px;
+  color: #3c5368;
+}
+.signup form input[type="checkbox"] {
+  margin-left: -26px;
+}
+.signup form a {
+  text-decoration: underline;
+}
+.signup .action {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 10px 0 max(12px, env(safe-area-inset-bottom));
+}
+.signup .book {
+  border-radius: 12px;
+  font-size: 16px;
+  padding: 14px;
+}
+.signup .line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.signup .buyer {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  color: #465b70;
+  margin: 4px 0 26px;
+}
+.signup fieldset {
+  border: none;
+  min-width: 0;
+}
+.signup fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: #f1f5f9;
+  border-radius: 12px;
+  margin-top: 10px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.signup fieldset label:has(:checked) {
+  background: #edf7ff;
+  border-color: #00589e;
+}
+.signup fieldset input {
+  accent-color: #00589e;
+  width: 18px;
+  height: 18px;
+}
+.signup .hint {
+  font-size: 14px;
+  color: #485f73;
+  margin: 16px 0;
+}
+.signup .edit {
+  background: none;
+  font-weight: 600;
+  color: var(--blue);
+  display: block;
+  margin: 18px auto;
+  cursor: pointer;
+}
+.signup .tick {
+  margin: 60px auto 18px;
+  border-radius: 50%;
+  background: #138548;
+  color: white;
+  text-align: center;
+  font: 40px/68px system-ui;
+  width: 68px;
+}
+.signup .tick + h1,
+.signup .thanks {
+  text-align: center;
+}
+.signup .thanks {
+  margin: 0 auto 32px;
+  max-width: 350px;
+}
+.signup .sheet:has(.tick) .preview {
+  text-align: center;
+}
+.signup [role="status"] .book {
+  margin-bottom: 18px;
+}
+@media (max-width: 600px) {
+  .foundation.signup {
+    padding: 20px 18px 24px;
+  }
+  .signup .dismiss {
+    top: 12px;
+    right: 14px;
+  }
+  .signup h1 {
+    font-size: 27px;
+  }
+  .signup .eventrow {
+    font-size: 16px;
+  }
+  .signup .preview {
+    margin-right: 30px;
+  }
+  .signup form input {
+    scroll-margin-bottom: 100px;
+  }
+  .signup .tick {
+    margin-top: 40px;
+  }
+}

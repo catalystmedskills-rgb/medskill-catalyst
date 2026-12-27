@@ -1,311 +1,479 @@
+@font-face {
+  font-family: Instrument Sans;
+  src: url(/workshop/is-400.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Instrument Sans;
+  src: url(/workshop/is-600.woff2) format("woff2");
+  font-weight: 600 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter Tight;
+  src: url(/workshop/it-400i.woff2) format("woff2");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
 .foundation {
-  --ink: #092c46;
-  --sea: #00589e;
-  color: var(--ink);
-  background: #f8fbfc;
+  --navy: #092647;
+  --blue: #00589e;
+  --line: #c7dce8;
+  --muted: #455e75;
+  min-height: 100vh;
+  background:
+    linear-gradient(145deg, #dcf3fc, transparent 58%) top center / 100% 900px
+      no-repeat,
+    #f5fafd;
+  color: var(--navy);
   font:
-    16px/1.65 var(--font-plus-jakarta),
+    400 17px/1.48 "Instrument Sans",
     sans-serif;
+  letter-spacing: -0.012em;
+  padding: 0 26px 80px;
 }
-.foundation :is(section, header) {
-  width: min(1150px, 89%);
-  margin: auto;
-}
-.foundation :where(header, nav, .wordmark, .when, .voices figcaption) {
+.foundation header,
+.foundation .brand,
+.foundation .fact,
+.foundation .price,
+.foundation h3,
+.foundation figcaption,
+.foundation .poster div {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
+}
+.foundation header,
+.foundation .price,
+.foundation h3,
+.foundation .poster div {
+  justify-content: space-between;
 }
 .foundation header {
-  justify-content: space-between;
+  max-width: 1160px;
+  margin: auto;
   padding: 18px 0;
-  border-bottom: 1px solid #d5e2e8;
+  font-size: 15px;
 }
-.foundation .wordmark {
-  font-size: 19px;
-  font-weight: 800;
-  gap: 9px;
-  letter-spacing: -0.04em;
-}
-.foundation nav {
-  gap: 34px;
+.foundation a {
+  color: var(--blue);
   font-weight: 600;
-  font-size: 14px;
 }
-.foundation :is(nav a:hover, form a, #book > div > a) {
+.foundation a:hover {
   text-decoration: underline;
 }
-.foundation .book {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  background: var(--sea);
-  color: white;
-  border-radius: 9px;
-  padding: 16px 24px;
-  font-size: 16px;
-  font-weight: 700;
-  transition: background 0.2s;
+.foundation .brand {
+  color: var(--navy);
+  letter-spacing: -0.045em;
+  font-size: 18px;
 }
-.foundation .book:hover {
-  background: #003e76;
-}
-.foundation .book:disabled {
-  opacity: 0.7;
-}
-.foundation header .book {
-  padding: 11px 17px;
-  font-size: 14px;
-}
-.foundation section {
-  padding: 76px 0;
-}
-.foundation .opening,
-.foundation #book {
+.foundation .layout {
   display: grid;
-  grid-template-columns: 1.22fr 1fr;
-  gap: 6%;
-  align-items: center;
+  grid-template-columns: 36% 1fr;
+  max-width: 960px;
+  margin: 48px auto 0;
+  gap: 40px;
 }
-.foundation .opening {
-  padding: 50px 0 64px;
+.foundation article,
+.foundation aside {
+  min-width: 0;
+}
+.foundation aside {
+  align-self: start;
+  position: sticky;
+  top: 24px;
+}
+.foundation .poster {
+  aspect-ratio: 1;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(155deg, #092451, #00499f 65%, #008add);
+  border-radius: 16px;
+  color: white;
+  font-size: clamp(36px, 5vw, 55px);
+  line-height: 0.94;
+  letter-spacing: -0.065em;
+  font-weight: 600;
+  padding: 7%;
+  box-shadow: 0 9px 22px #0a35551c;
+}
+.foundation .poster div {
+  font-size: 14px;
+  letter-spacing: -0.025em;
+  margin-bottom: 9%;
+}
+.foundation .poster span {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.foundation .poster em {
+  font:
+    italic 400 1em/0.96 "Inter Tight",
+    sans-serif;
+}
+.foundation .poster img {
+  position: absolute;
+  top: 49%;
+  left: 0;
+  width: 100%;
+  height: auto;
+  z-index: -1;
+}
+.foundation h2 {
+  font-size: 16px;
+  letter-spacing: -0.015em;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 9px;
+  margin-bottom: 15px;
+  font-weight: 600;
+}
+.foundation .host {
+  font-size: 15px;
+  margin-top: 26px;
+}
+.foundation .host .brand {
+  margin-bottom: 12px;
+  font-size: 17px;
+}
+.foundation .intro {
+  font-weight: 600;
+  color: var(--blue);
+  font-size: 16px;
+}
+.foundation h1 {
+  font-size: clamp(37px, 4.25vw, 54px);
+  line-height: 1.06;
+  font-weight: 600;
+  letter-spacing: -0.06em;
+  margin: 6px 0 24px;
+  text-wrap: balance;
+}
+.foundation .outcome {
+  margin: -10px 0 20px;
+}
+.foundation .founder {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.foundation .founder img {
+  border-radius: 50%;
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  object-position: top;
+  flex: none;
+}
+.foundation .stickybar {
+  display: none;
+}
+.foundation .fact {
+  gap: 14px;
+  margin-top: 12px;
+  font-weight: 600;
 }
 .foundation small {
   display: block;
-  color: #00619c;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  font-size: 12px;
-  font-weight: 800;
-}
-.foundation :is(h1, h2, h3, blockquote) {
-  font-family: var(--font-fraunces), Georgia, serif;
-  font-weight: 500;
-  line-height: 1.06;
-  letter-spacing: -0.04em;
-  text-wrap: balance;
-}
-.foundation h1 {
-  font-size: clamp(52px, 5.45vw, 81px);
-  margin: 20px 0 24px;
-}
-.foundation em {
-  color: var(--sea);
-}
-.foundation .opening p {
-  max-width: 510px;
-  color: #415c70;
-  font-size: 18px;
-}
-.foundation .opening .note {
-  font-size: 13px;
-  margin-top: 14px;
-}
-.foundation .when {
-  margin: 26px 0;
-  font-weight: 700;
-  gap: 12px;
+  color: var(--muted);
   font-size: 15px;
+  font-weight: 400;
 }
-.foundation .when i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #008d97;
-}
-.foundation .opening figure {
-  position: relative;
-}
-.foundation .opening figure > img {
-  border-radius: 120px 18px 18px 18px;
-  width: 100%;
-  aspect-ratio: 4/5;
-  object-fit: cover;
-}
-.foundation .opening figcaption {
-  position: absolute;
-  bottom: 20px;
-  left: 20px;
-  background: #06253de6;
-  color: white;
-  font-size: 12px;
-  padding: 9px 14px;
-  border-radius: 6px;
-}
-.foundation h2 {
-  font-size: clamp(36px, 4vw, 58px);
-  margin: 12px 0 32px;
-}
-.foundation h3 {
-  font-size: 29px;
-  line-height: 1.2;
-  margin: 14px 0;
-}
-.foundation .blue {
-  background: var(--ink);
-  color: white;
-}
-.foundation .blue small {
-  color: #86ddff;
-}
-.foundation .days,
-.foundation .voices {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 32px;
-}
-.foundation .days article {
-  display: grid;
-  grid-template-columns: 29% 1fr;
-  gap: 24px;
-  border-top: 1px solid #517086;
-  padding-top: 30px;
-}
-.foundation .days img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.foundation .date,
+.foundation .video {
+  width: 42px;
+  height: 42px;
+  border: 1px solid #bfd5e5;
   border-radius: 10px;
+  text-align: center;
+  overflow: hidden;
+  background: #ffffff85;
+  line-height: 24px;
+  flex: none;
 }
-.foundation .days p {
-  color: #d2e2ed;
+.foundation .date span {
+  display: block;
+  background: #d5e8f6;
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  line-height: 16px;
+}
+.foundation .video {
+  display: grid;
+  place-items: center;
+  color: var(--blue);
+}
+.foundation section {
+  margin-top: 32px;
+  scroll-margin-top: 22px;
+}
+.foundation .registration {
+  border: 1px solid #c9dfed;
+  background: #ffffffd9;
+  border-radius: 15px;
+  overflow: hidden;
+  padding: 0 20px 20px;
+  margin-top: 24px;
+  box-shadow: 0 3px 10px #12496708;
+}
+.foundation .registration h2 {
+  background: #e4f1fa;
+  margin: 0 -20px 12px;
+  padding: 10px 20px;
   font-size: 15px;
 }
-.foundation .voices {
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
+.foundation .price {
+  font-size: 15px;
+  margin-bottom: 12px;
 }
-.foundation .voices figure {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 24px;
-  background: #e7f2f9;
-  border-radius: 16px;
-  padding: 26px;
+.foundation .registration .book + small {
+  margin-top: 8px;
+  text-align: center;
 }
-.foundation blockquote {
-  font-size: 20px;
-  line-height: 1.48;
-  letter-spacing: -0.015em;
-}
-.foundation figcaption {
-  font-weight: 700;
-}
-.foundation figcaption img {
-  width: 52px;
-  height: 52px;
-  object-fit: cover;
-  object-position: 50% 15%;
-  border-radius: 50%;
-}
-.foundation #alumni {
-  border-block: 1px solid #c5d8e6;
-}
-.foundation details {
-  border-top: 1px solid #ccdee8;
-  padding: 20px 0;
+.foundation .price strong {
+  font-size: 32px;
+  letter-spacing: -0.05em;
+  margin-right: 3px;
 }
 .foundation summary {
   cursor: pointer;
-  font-weight: 700;
-  font-size: 18px;
+  font-weight: 600;
+  list-style: none;
 }
-.foundation details p {
-  max-width: 72ch;
-  margin-top: 12px;
+.foundation summary::-webkit-details-marker {
+  display: none;
 }
-.foundation form {
-  display: grid;
-  gap: 13px;
-  background: white;
-  color: var(--ink);
-  padding: 28px;
-  border-radius: 16px;
-  font-size: 14px;
-}
-.foundation :is(input:not([type="checkbox"]), select) {
+.foundation .book {
   display: block;
   width: 100%;
-  border: 1px solid #a3bdcd;
-  border-radius: 6px;
-  margin-top: 5px;
-  padding: 10px;
-  font-size: 16px;
-  color: var(--ink);
+  background: var(--blue);
+  color: white;
+  font-size: 17px;
+  font-weight: 600;
+  border-radius: 9px;
+  padding: 12px;
+  text-align: center;
+  cursor: pointer;
+}
+.foundation .book:hover {
+  background: #00487f;
+}
+.foundation #book {
+  scroll-margin-top: 125px;
+}
+
+.foundation p {
+  margin: 0 0 14px;
+}
+.foundation h3 {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+  margin: 22px 0 5px;
+}
+.foundation h3 span {
+  font-size: 15px;
+  color: var(--muted);
+}
+.foundation figure {
+  margin: 22px 0;
+}
+.foundation figcaption {
+  font-weight: 600;
+  font-size: 15px;
+  margin-top: 10px;
+}
+.foundation figcaption img {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.foundation .faq details {
+  border-bottom: 1px solid var(--line);
+}
+.foundation .faq summary {
+  padding: 15px 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.foundation .faq summary:after {
+  content: "+";
+}
+.foundation .faq [open] summary:after {
+  content: "−";
+}
+.foundation .faq h2 {
+  margin: 0;
+}
+.foundation .return,
+.foundation .chat,
+.foundation .contact {
+  display: block;
+  margin-top: 24px;
+}
+.foundation .contact {
+  display: none;
+}
+.foundation form {
   background: white;
+  color: var(--navy);
+  border-radius: 14px;
+  display: grid;
+  gap: 16px;
+  padding: 32px;
+  font-size: 15px;
 }
-.foundation input[type="checkbox"] {
-  accent-color: var(--sea);
+.foundation form :is(input:not([type="checkbox"]), select) {
+  display: block;
+  border: 1px solid #98b2c5;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font:
+    400 16px "Instrument Sans",
+    sans-serif;
+  width: 100%;
+  margin-top: 5px;
+  background: white;
+  min-height: 46px;
 }
-@media (max-width: 950px) {
-  .foundation nav {
+.foundation form input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+  accent-color: var(--blue);
+  margin-right: 5px;
+}
+.foundation #book form p {
+  color: var(--blue);
+}
+.foundation form p:empty {
+  display: none;
+}
+.foundation form {
+  padding: 20px 0 0;
+  background: transparent;
+  grid-template-columns: minmax(0, 1fr);
+}
+.foundation form small {
+  margin-top: 5px;
+  font-size: 14px;
+}
+.foundation .book:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+@media (max-width: 760px) {
+  .foundation {
+    padding: 0 18px 48px;
+    font-size: 16px;
+  }
+  .foundation .outcome {
+    margin: -6px 0 14px;
+  }
+  .foundation .stickybar:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    background: #fff;
+    border-top: 1px solid var(--line);
+    padding: 10px 18px max(10px, env(safe-area-inset-bottom));
+  }
+  .foundation header {
+    max-width: 500px;
+    font-size: 14px;
+    padding: 14px 0;
+  }
+  .foundation .brand {
+    font-size: 16px;
+    gap: 7px;
+  }
+  .foundation .brand img {
+    width: 29px;
+    height: 29px;
+  }
+  .foundation .layout {
+    display: block;
+    max-width: 500px;
+    margin: 4px auto;
+  }
+  .foundation aside {
+    position: static;
+  }
+  .foundation .host {
     display: none;
   }
-  .foundation :is(.days, .voices) {
-    grid-template-columns: 1fr;
+  .foundation .contact {
+    display: block;
   }
-  .foundation .days img {
-    height: 195px;
+  .foundation .poster {
+    aspect-ratio: 1.25;
+    font-size: clamp(40px, 14vw, 75px);
   }
-  .foundation .opening {
-    gap: 4%;
+  .foundation .poster img {
+    top: 60%;
   }
-  .foundation .opening p {
+  .foundation .intro {
+    margin-top: 18px;
+    font-size: 14px;
+  }
+  .foundation h1 {
+    font-size: clamp(28px, 7.7vw, 41px);
+    margin-bottom: 16px;
+  }
+  .foundation .fact {
+    margin-top: 8px;
+    font-size: 16px;
+  }
+  .foundation .registration {
+    margin-top: 18px;
+    padding: 0 14px 14px;
+  }
+  .foundation .registration h2 {
+    margin: 0 -14px 6px;
+    padding: 8px 14px;
+  }
+  .foundation .price strong {
+    font-size: 26px;
+  }
+  .foundation .price {
+    font-size: 14px;
+  }
+  .foundation .book {
+    padding: 10px;
+  }
+  .foundation h3 {
     font-size: 16px;
   }
 }
-@media (max-width: 760px) {
-  .foundation :is(.opening, #book) {
-    grid-template-columns: 1fr;
-    gap: 30px;
+
+@media (max-width: 760px) and (max-height: 790px) {
+  .foundation .poster {
+    aspect-ratio: 1.6;
+    font-size: clamp(32px, 10vw, 48px);
+    padding: 5%;
   }
-  .foundation section,
-  .foundation .opening {
-    padding: 40px 0;
+  .foundation .poster div {
+    margin-bottom: 4%;
   }
-  .foundation .opening figure > img {
-    aspect-ratio: 1.4;
-    object-position: center 48%;
-    border-radius: 56px 12px 12px;
+  .foundation .poster img {
+    top: 38%;
   }
-  .foundation .wordmark {
-    font-size: 14px;
-    gap: 5px;
+  .foundation .registration h2 {
+    display: none;
   }
-  .foundation .wordmark img {
-    width: 30px;
+  .foundation .registration {
+    padding-top: 8px;
   }
-  .foundation header .book {
-    font-size: 12px;
-    padding: 10px;
-  }
-  .foundation header {
-    gap: 4px;
-  }
-  .foundation small {
-    font-size: 10px;
-  }
-  .foundation h1 {
-    font-size: clamp(40px, 11.5vw, 62px);
-  }
-  .foundation .when {
+  .foundation .price {
+    display: flex;
     font-size: 13px;
-    gap: 7px;
-    flex-wrap: wrap;
-    margin: 20px 0;
   }
-  .foundation .opening .book {
-    width: 100%;
-  }
-  .foundation .days article {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  .foundation form {
-    padding: 18px;
-  }
-  .foundation .opening .note {
-    font-size: 12px;
+  .foundation .price strong {
+    font-size: 23px;
   }
 }

@@ -1,26 +1,36 @@
+import {
+  confirmationEmail,
+  isNote,
+  notes,
+  noteEmail,
+  noteUntil,
+} from "./confirmation";
+import { isWaNote, waNotes } from "./templates";
 import { whatsappReady, sendReminder } from "./whatsapp";
 import { db } from "@/src/lib/db";
 import { sendEmail } from "@/src/lib/email";
-import { EVENT, PRICE, START, meetings } from "./event";
+import { CONSENT, EVENT, PRICE, START, meetings } from "./event";
 
 const hour = 3600000;
+/** Every learner gets the emails. WhatsApp opt-in adds messages; it never replaces one. */
 export function schedule(now: number, followup: boolean, whatsapp = false) {
-  const entries: [string, number][] = [
-    ["confirmation", now],
-    ["prep", START - 60 * hour],
-    ["saturday", START - 12 * hour],
-    ["sunday", START + 12 * hour],
-    ["recap", START + 36 * hour],
-  ];
+  const entries: [string, number][] = [["confirmation", now]];
+  const add = (kind: string, at: number) => {
+    const due = START + at * hour;
+    // Skip lessons that would land on top of the confirmation. Session-day
+    // reminders only need an hour's gap.
+    const sessionDay = /day[12]$/.test(kind);
+    if (due - now >= (sessionDay ? 1 : 24) * hour) entries.push([kind, due]);
+  };
+  for (const [kind, { at }] of Object.entries(notes)) add(kind, at);
   if (whatsapp)
-    entries.push(
-      ["wa_saturday", START - 12 * hour],
-      ["wa_sunday", START + 12 * hour],
-    );
-  if (followup) entries.push(["immersion", START + 84 * hour]);
+    for (const [kind, { at }] of Object.entries(waNotes)) add("wa_" + kind, at);
+  entries.push(["recap", START + 42 * hour]);
+  if (followup) entries.push(["immersion", START + 90 * hour]);
   return entries
     .filter(([kind, due]) => kind === "confirmation" || due > now)
-    .map(([kind, due]) => ({ kind, due: new Date(due) }));
+    .map(([kind, due]) => ({ kind, due: new Date(due) }))
+    .sort((a, b) => +a.due - +b.due);
 }
 export async function capture(p: {
   id: string;
@@ -42,10 +52,11 @@ export async function capture(p: {
     (b.paymentId && b.paymentId !== p.id)
   )
     throw Error("Invalid workshop capture");
+  const test = !!process.env.RAZORPAY_KEY_ID?.startsWith("rzp_test_");
   const now = new Date();
   await db.$transaction(async (tx) => {
     const updated = await tx.workshopBooking.updateMany({
-      where: { id: b.id, paid: null },
+      where: { id: b.id, paid: null, refunded: null },
       data: { paymentId: p.id, paid: now },
     });
     if (updated.count)
@@ -53,8 +64,10 @@ export async function capture(p: {
         data: schedule(
           now.getTime(),
           b.followup,
-          b.whatsapp && whatsappReady(),
-        ).map((m) => ({ ...m, bookingId: b.id })),
+          b.whatsapp && b.consentVersion === CONSENT,
+        )
+          .filter((m) => !test || m.kind === "confirmation")
+          .map((m) => ({ ...m, bookingId: b.id })),
       });
   });
   await deliver(b.id);
@@ -63,16 +76,21 @@ export async function capture(p: {
 export async function deliver(bookingId?: string) {
   const urls = meetings();
   if (!urls) throw Error("Meeting links missing");
+  const test = !!process.env.RAZORPAY_KEY_ID?.startsWith("rzp_test_");
+
   const now = new Date();
+  const waReady = whatsappReady();
   const due = await db.workshopMessage.findMany({
     where: {
       bookingId,
       sent: null,
       due: { lte: now },
       attempts: { lt: 8 },
+      // While WhatsApp is switched off its messages wait, so they can't hold up email.
+      ...(waReady ? {} : { NOT: { kind: { startsWith: "wa_" } } }),
       booking: { event: EVENT, paid: { not: null }, refunded: null },
     },
-    include: { booking: true },
+
     take: 30,
     orderBy: { due: "asc" },
   });
@@ -80,31 +98,26 @@ export async function deliver(bookingId?: string) {
   const started = Date.now();
   for (const m of due) {
     if (Date.now() - started > 44000) break;
-    const b = m.booking;
+    // Check the current consent and refund state again just before claiming a queued send.
+    const b = await db.workshopBooking.findFirst({
+      where: {
+        id: m.bookingId,
+        paid: { not: null },
+        refunded: null,
+        event: EVENT,
+      },
+    });
+    if (!b) continue;
+    const wa = m.kind.startsWith("wa_");
+    const key = m.kind.replace(/^wa_/, "");
+    const content = wa
+      ? null
+      : key === "confirmation"
+        ? confirmationEmail(urls, test, b.name)
+        : isNote(key)
+          ? noteEmail(key, urls, b.name)
+          : null;
     const copy: Record<string, [string, string, number]> = {
-      confirmation: [
-        "Your ₹2,500 workshop booking is confirmed",
-        "Save these private links for 23 and 24 January 2027, both at 6 PM IST.\nSaturday " +
-          urls[0] +
-          "\nSunday " +
-          urls[1],
-        Infinity,
-      ],
-      prep: [
-        "Bring one device question",
-        "Pick a device you have seen in a hospital. What does it measure and who chooses it? Bring your answer on Saturday.",
-        START - 12 * hour,
-      ],
-      saturday: [
-        "Day 1 starts today at 6 PM IST",
-        "Join the live Foundation workshop on 23 January. " + urls[0],
-        START,
-      ],
-      sunday: [
-        "Day 2 starts today at 6 PM IST",
-        "Bring your device example. We’ll map employers and roles. " + urls[1],
-        START + 24 * hour,
-      ],
       recap: [
         "Your MedTech role map",
         "Pick one device, two employers and a role at each. Compare two job descriptions. Reply with the skill you want to practise first.",
@@ -112,15 +125,27 @@ export async function deliver(bookingId?: string) {
       ],
       immersion: [
         "Would you like to explore the Immersion Program?",
-        "The optional ₹25,000 program goes deeper into hospital buying, device sales and careers. Reply INTERESTED for a conversation or STOP to opt out.",
+        "The optional ₹25,000 program goes deeper into hospital buying, MedTech sales and careers. Reply INTERESTED for a conversation or STOP to opt out.",
         START + 168 * hour,
       ],
     };
-    const wa = m.kind.startsWith("wa_");
-    const [subject, text, until] = copy[m.kind.replace(/^wa_/, "")];
+    const waUntil =
+      isWaNote(key) && b.whatsapp && b.consentVersion === CONSENT
+        ? START + waNotes[key].until * hour
+        : 0;
+    const [subject, text, until] = wa
+      ? (["", "", waUntil] as const)
+      : content
+        ? ([
+            content.subject,
+            content.text,
+            isNote(key) ? noteUntil(key) : Infinity,
+          ] as const)
+        : (copy[key] ?? ["", "", 0]);
+
     if (
-      (wa && !b.whatsapp) ||
-      +now >= until ||
+      (test && key !== "confirmation") ||
+      Date.now() >= until ||
       (m.kind === "immersion" && (!b.followup || b.upgraded))
     ) {
       await db.workshopMessage.update({
@@ -136,18 +161,19 @@ export async function deliver(bookingId?: string) {
     if (!claim.count) continue;
     const body = text + "\n\nMedSkills Catalyst · info@medskillscatalyst.com";
     const result = wa
-      ? { ok: await sendReminder(b.phone, m.kind).catch(() => false) }
+      ? { ok: await sendReminder(b.phone, m.kind, urls).catch(() => false) }
       : await sendEmail({
           to: b.email,
           subject,
-          text: body,
-          html:
-            "<p>" +
-            body
-              .replaceAll("&", "&amp;")
-              .replaceAll("<", "&lt;")
-              .replaceAll("\n", "<br>") +
-            "</p>",
+          text: content ? text : body,
+          html: content
+            ? content.html
+            : "<p>" +
+              body
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll("\n", "<br>") +
+              "</p>",
           timeoutMs: 7000,
           idempotencyKey: "workshop-" + m.id,
         });
