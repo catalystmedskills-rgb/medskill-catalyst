@@ -6,6 +6,11 @@ import { ALLOWED } from "@/src/modules/leads/service";
 import { LeadStatus, type ActivityType } from "@/src/generated/prisma/enums";
 import { StatusBadge, STATUS_LABELS, SOURCE_LABELS, formatDate, leadCode } from "../../ui";
 import { transitionLeadAction, addNoteAction, assignLeadAction } from "../actions";
+import { can, Permission } from "@/src/lib/permissions";
+import { assignableStaff, istDay, leadWork } from "@/src/modules/hub/work";
+import { WorkForm } from "../../work/work-form";
+import { formatDay } from "../../work/format";
+import { setDoneAction } from "../../work/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +29,8 @@ export default async function LeadDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
-  if (!(await getStaff())) return null;
+  const me = await getStaff();
+  if (!me) return null;
   const { id } = await params;
   const { error } = await searchParams;
   let leadId: bigint;
@@ -34,7 +40,15 @@ export default async function LeadDetailPage({
     notFound();
   }
 
-  const [lead, staff] = await Promise.all([getLead(leadId), listActiveStaff()]);
+  const [lead, staff, followUps, owners] = await Promise.all([
+    getLead(leadId),
+    listActiveStaff(),
+    leadWork(me, leadId),
+    assignableStaff(),
+  ]);
+  const canEditWork = can(me.role, Permission.WorkEdit);
+  const here = `/admin/leads/${id}`;
+  const today = istDay();
   if (!lead) notFound();
 
   const nextStatuses = ALLOWED[lead.status].filter((s) => s !== LeadStatus.LOST);
@@ -139,6 +153,50 @@ export default async function LeadDetailPage({
         {/* Right: actions */}
         <div className="space-y-6">
           <section className="rounded-msc-lg bg-surface p-5 shadow-msc-sm">
+            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">Follow-ups</h2>
+            <ul className="space-y-3">
+              {followUps.map((w) => {
+                const due = w.due_on.toISOString().slice(0, 10);
+                return (
+                  <li key={w.id} className="flex items-start gap-3 text-sm">
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/admin/work?view=all&item=${w.id}`} className={`font-medium hover:underline ${w.completed_at ? "text-muted line-through" : "text-ink"}`}>
+                        {w.next_step}
+                      </Link>
+                      <p className={`text-xs ${!w.completed_at && due < today ? "font-semibold text-danger" : "text-muted"}`}>
+                        {w.completed_at ? "Done" : due < today ? `Overdue, ${formatDay(due)}` : `Due ${formatDay(due)}`} · {w.owner?.name ?? "Unassigned"}
+                      </p>
+                    </div>
+                    {canEditWork && !w.completed_at && (
+                      <form action={setDoneAction}>
+                        <input type="hidden" name="id" value={w.id} />
+                        <input type="hidden" name="done" value="true" />
+                        <input type="hidden" name="back" value={here} />
+                        <button className="text-xs font-semibold text-brand-blue hover:underline">Mark done</button>
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+              {followUps.length === 0 && <li className="text-sm text-muted">None yet.</li>}
+            </ul>
+            {canEditWork && (
+              <details className="mt-4 border-t border-brand-navy/10 pt-3">
+                <summary className="cursor-pointer text-sm font-semibold text-brand-blue">Add a follow-up</summary>
+                <div className="mt-3">
+                  <WorkForm
+                    areas={[{ value: "LEADS", label: "Leads" }]}
+                    owners={owners}
+                    back={here}
+                    leadId={id}
+                    initial={{ area: "LEADS", title: lead.full_name.slice(0, 120), nextStep: "", dueOn: today, ownerId: lead.assigned_to?.id ?? "", notes: "" }}
+                  />
+                </div>
+              </details>
+            )}
+          </section>
+
+          <section className="rounded-msc-lg bg-surface p-5 shadow-msc-sm">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
               Move stage
             </h2>
@@ -192,7 +250,7 @@ export default async function LeadDetailPage({
               <select
                 name="staffId"
                 defaultValue={lead.assigned_to?.id ?? ""}
-                className="flex-1 rounded-msc border border-brand-navy/15 bg-surface px-3 py-2 text-sm"
+                className="min-w-0 flex-1 rounded-msc border border-brand-navy/15 bg-surface px-3 py-2 text-sm"
               >
                 <option value="">Unassigned</option>
                 {staff.map((s) => (

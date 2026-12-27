@@ -1,121 +1,119 @@
 import Link from "next/link";
 import { getStaff } from "@/src/lib/auth";
-import { dashboardStats } from "@/src/modules/leads/queries";
-import { LeadStatus, LeadSource } from "@/src/generated/prisma/enums";
-import { StatusBadge, STATUS_LABELS, SOURCE_LABELS, formatDate } from "./ui";
+import { can, Permission } from "@/src/lib/permissions";
+import { HUB_MODULES, modulesFor, moduleForArea } from "@/src/modules/hub/modules";
+import { attentionSignals } from "@/src/modules/hub/signals";
+import { inboxFiltersSchema, istDay, listWork, workCounts } from "@/src/modules/hub/work";
+import { HubIcon, ICONS } from "./hub-icon";
+import { formatDay } from "./work/format";
 
 export const dynamic = "force-dynamic";
 
-const FUNNEL_ORDER: LeadStatus[] = [
-  LeadStatus.NEW,
-  LeadStatus.CONTACTED,
-  LeadStatus.DISCOVERY_CALL,
-  LeadStatus.QUALIFIED,
-  LeadStatus.LINK_SENT,
-  LeadStatus.CONVERTED,
-];
-
 export default async function AdminDashboard() {
-  // Auth guard: layouts aren't a reliable boundary in the App Router, so each
-  // page must gate itself before touching data. Unauthed → layout shows the form.
-  if (!(await getStaff())) return null;
-  const stats = await dashboardStats();
+  // Layouts aren't a reliable boundary in the App Router, so the page gates itself.
+  const me = await getStaff();
+  if (!me) return null;
+  const [counts, signals, next] = await Promise.all([
+    workCounts(me),
+    attentionSignals(me.role),
+    listWork(me, inboxFiltersSchema.parse({ view: "open" })),
+  ]);
+  const today = istDay();
+  const pulse = [
+    { label: "Overdue", view: "overdue", n: counts.overdue, dot: "#B42318" },
+    { label: "Due today", view: "today", n: counts.today, dot: "#B45309" },
+    { label: "Upcoming", view: "upcoming", n: counts.upcoming, dot: "#00589E" },
+    { label: "Unassigned", view: "unassigned", n: counts.unassigned, dot: "#5A6B7B" },
+  ];
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-end justify-between">
+    <div className="space-y-9">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-bold text-brand-navy">Dashboard</h1>
-          <p className="mt-1 text-sm text-muted">
-            {stats.total} leads total · {stats.newThisWeek} new in the last 7 days
-          </p>
+          <h1 className="font-display text-3xl font-semibold text-brand-navy">Dashboard</h1>
+          <p className="mt-1 text-sm text-muted">{formatDay(today)}</p>
         </div>
-        <Link
-          href="/admin/leads"
-          className="rounded-pill bg-brand-blue px-5 py-2 text-sm font-semibold text-white shadow-msc-sm transition hover:bg-emerald-dark"
-        >
-          View all leads
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/work" className="inline-flex min-h-10 items-center rounded-pill border border-brand-navy/15 px-5 text-sm font-semibold text-brand-navy transition hover:border-brand-blue">Work inbox</Link>
+          {can(me.role, Permission.WorkEdit) && (
+            <Link href="/admin/work?new=1" className="inline-flex min-h-10 items-center rounded-pill bg-brand-blue px-5 text-sm font-semibold text-white transition hover:bg-emerald-dark">Add follow-up</Link>
+          )}
+        </div>
       </div>
 
-      {/* Funnel */}
-      <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
-          Pipeline
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {FUNNEL_ORDER.map((s) => (
-            <Link
-              key={s}
-              href={`/admin/leads?status=${s}`}
-              className="rounded-msc-md bg-surface p-4 shadow-msc-sm transition hover:shadow-msc-md"
-            >
-              <div className="text-2xl font-bold text-brand-navy">
-                {stats.statusCounts[s]}
-              </div>
-              <div className="mt-1 text-xs font-medium text-muted">{STATUS_LABELS[s]}</div>
-            </Link>
-          ))}
-        </div>
-        <div className="mt-3">
-          <Link
-            href={`/admin/leads?status=${LeadStatus.LOST}`}
-            className="text-xs text-muted underline-offset-2 hover:underline"
-          >
-            Lost: {stats.statusCounts.LOST}
+      <section aria-label="Follow-up deadlines" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {pulse.map((p) => (
+          <Link key={p.view} href={`/admin/work?view=${p.view}`} className="flex items-center justify-between rounded-msc-md border border-brand-navy/10 px-4 py-4 transition hover:border-brand-blue">
+            <span>
+              <span className="flex items-center gap-2 text-sm font-medium text-muted">
+                <span className="h-2.5 w-2.5 rounded-[4px]" style={{ background: p.dot }} />
+                {p.label}
+              </span>
+              <span className="mt-1 block text-3xl font-semibold text-brand-navy">{p.n}</span>
+            </span>
+            <HubIcon path={ICONS.arrow} className="hidden h-4 w-4 text-muted sm:block" />
           </Link>
-        </div>
+        ))}
       </section>
 
-      {/* Sources */}
-      <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
-          Lead sources
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-          {Object.values(LeadSource).map((s) => (
-            <Link
-              key={s}
-              href={`/admin/leads?source=${s}`}
-              className="rounded-msc-md bg-surface p-3 shadow-msc-sm transition hover:shadow-msc-md"
-            >
-              <div className="text-xl font-bold text-brand-navy">{stats.sourceCounts[s]}</div>
-              <div className="mt-0.5 text-xs text-muted">{SOURCE_LABELS[s]}</div>
-            </Link>
-          ))}
-        </div>
+      <section aria-label="Areas" className="grid gap-px overflow-hidden rounded-msc-md border border-brand-navy/10 bg-brand-navy/10 sm:grid-cols-2 xl:grid-cols-4">
+        {modulesFor(me.role).map((m) => {
+          const cls = "flex items-center gap-3 bg-surface px-4 py-5 transition hover:bg-canvas";
+          const body = (
+            <>
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-msc" style={{ background: m.tone.bg, color: m.tone.fg }}><HubIcon path={m.icon} /></span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-ink">{m.name}{m.external && " ↗"}</span>
+                <span className="block text-xs text-muted">{m.hint}</span>
+              </span>
+            </>
+          );
+          if (m.external) return <a key={m.name} href={m.href} target="_blank" rel="noopener noreferrer" className={cls}>{body}</a>;
+          if (m.href === "/admin-legacy") return <a key={m.name} href={m.href} className={cls}>{body}</a>;
+          return <Link key={m.name} href={m.href} className={cls}>{body}</Link>;
+        })}
       </section>
 
-      {/* Recent */}
-      <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
-          Latest leads
-        </h2>
-        <div className="overflow-hidden rounded-msc-lg bg-surface shadow-msc-sm">
-          <ul className="divide-y divide-brand-navy/5">
-            {stats.recent.map((l) => (
-              <li key={l.id.toString()}>
-                <Link
-                  href={`/admin/leads/${l.id.toString()}`}
-                  className="flex items-center justify-between px-4 py-3 transition hover:bg-brand-pale/40"
-                >
-                  <div>
-                    <div className="text-sm font-semibold text-ink">{l.full_name}</div>
-                    <div className="text-xs text-muted">{l.email}</div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <StatusBadge status={l.status} />
-                    <span className="text-xs text-muted">{formatDate(l.created_at)}</span>
-                  </div>
-                </Link>
-              </li>
-            ))}
-            {stats.recent.length === 0 && (
-              <li className="px-4 py-6 text-center text-sm text-muted">No leads yet.</li>
-            )}
+      <div className="grid gap-10 xl:grid-cols-2">
+        <section>
+          <h2 className="text-lg font-semibold text-brand-navy">Needs attention</h2>
+          <ul className="mt-3 border-t border-brand-navy/10">
+            {signals.map((s) => {
+              const m = HUB_MODULES.find((x) => x.name === s.module)!;
+              const cls = "flex items-center gap-3 border-b border-brand-navy/10 px-1 py-3.5 transition hover:bg-canvas";
+              const body = (
+                <>
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-msc" style={{ background: m.tone.bg, color: m.tone.fg }}><HubIcon path={m.icon} /></span>
+                  <span className="min-w-0 flex-1 text-sm font-medium text-ink">{s.label}</span>
+                  <span className="text-lg font-semibold text-brand-navy">{s.count}</span>
+                </>
+              );
+              return <li key={s.label}>{s.href === "/admin-legacy" ? <a href={s.href} className={cls}>{body}</a> : <Link href={s.href} className={cls}>{body}</Link>}</li>;
+            })}
+            {signals.length === 0 && <li className="py-5 text-sm text-muted">Nothing is waiting in the areas you can open.</li>}
           </ul>
-        </div>
-      </section>
+        </section>
+        <section>
+          <h2 className="text-lg font-semibold text-brand-navy">Next follow-ups</h2>
+          <ul className="mt-3 border-t border-brand-navy/10">
+            {next.items.slice(0, 6).map((w) => {
+              const due = w.due_on.toISOString().slice(0, 10);
+              return (
+                <li key={w.id}>
+                  <Link href={`/admin/work?item=${w.id}`} className="flex items-center gap-3 border-b border-brand-navy/10 px-1 py-3.5 transition hover:bg-canvas">
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-sm font-semibold text-ink">{w.title}</span>
+                      <span className="block break-words text-xs text-muted">{moduleForArea(w.area).name} · {w.next_step} · {w.owner?.name ?? "Unassigned"}</span>
+                    </span>
+                    <span className={`shrink-0 text-sm ${due < today ? "font-semibold text-danger" : "text-muted"}`}>{due < today ? "Overdue" : due === today ? "Today" : formatDay(due)}</span>
+                  </Link>
+                </li>
+              );
+            })}
+            {next.total === 0 && <li className="py-5 text-sm text-muted">No open follow-ups yet.</li>}
+          </ul>
+        </section>
+      </div>
     </div>
   );
 }

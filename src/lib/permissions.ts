@@ -25,11 +25,30 @@ export const Permission = {
   /** Full audit trail, including internal revocation reasons. */
   AuditViewFull: "audit.view_full",
   StaffManage: "staff.manage",
+  /** Admin hub: which work areas a role can open. Leads, masterclass and content are open to all staff. */
+  LeadsView: "leads.view",
+  MasterclassView: "masterclass.view",
+  ContentView: "content.view",
+  HiringView: "hiring.view",
+  InvoicesView: "invoices.view",
+  WorkshopView: "workshop.view",
+  AlumniView: "alumni.view",
+  /** Create, change and complete follow-ups in the areas the role can open. */
+  WorkEdit: "work.edit",
+  WorkExport: "work.export",
 } as const;
 
 export type Permission = (typeof Permission)[keyof typeof Permission];
 
-const VIEW: Permission[] = [Permission.CredentialsView];
+const VIEW: Permission[] = [
+  Permission.CredentialsView,
+  Permission.LeadsView,
+  Permission.MasterclassView,
+  Permission.ContentView,
+];
+
+/** Same people who can already change leads and open applications (COUNSELOR rank and up). */
+const CRM: Permission[] = [Permission.HiringView, Permission.WorkEdit, Permission.WorkExport];
 
 const ISSUE: Permission[] = [
   ...VIEW,
@@ -46,9 +65,9 @@ export const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<Permission>> = {
   // ISSUER is the PRD's "Issuer / Operations" role. ACCOUNTS carries the same
   // credential rights by decision (2026-09-25) and does NOT revoke by default.
   [StaffRole.ISSUER]: new Set(ISSUE),
-  [StaffRole.ACCOUNTS]: new Set(ISSUE),
-  // Not named in the credential role model: least privilege → read-only.
-  [StaffRole.COUNSELOR]: new Set(VIEW),
+  [StaffRole.ACCOUNTS]: new Set([...ISSUE, ...CRM, Permission.InvoicesView]),
+  // Not named in the credential role model: least privilege → read-only there.
+  [StaffRole.COUNSELOR]: new Set([...VIEW, ...CRM]),
   [StaffRole.VIEWER]: new Set(VIEW),
 };
 

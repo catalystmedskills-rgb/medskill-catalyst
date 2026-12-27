@@ -40,7 +40,12 @@ export default async function LeadsPage({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold text-brand-navy">Leads</h1>
-          <p className="mt-1 text-sm text-muted">{total} matching</p>
+          <p className="mt-1 text-sm text-muted">
+            {total} matching ·{" "}
+            <Link href="/admin/overview" className="font-medium text-brand-blue hover:underline">
+              Pipeline overview
+            </Link>
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted">Export:</span>

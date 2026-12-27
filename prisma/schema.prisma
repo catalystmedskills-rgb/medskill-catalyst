@@ -278,6 +278,7 @@ model Lead {
   masterclass_registrations MasterclassRegistration[]
   enrollment_links EnrollmentLink[]
   enrollments      Enrollment[]
+  work_items       WorkItem[]
   assigned_to      StaffUser?       @relation("AssignedLeads", fields: [assigned_to_id], references: [id])
   course_interest  Course?          @relation(fields: [course_interest_id], references: [id])
   converted_student Student?        @relation(fields: [converted_student_id], references: [id])
@@ -314,6 +315,10 @@ model StaffUser {
   email_deliveries      CredentialEmailDelivery[]
   bulk_jobs_created     CredentialBulkJob[]       @relation("BulkJobCreatedBy")
   bulk_jobs_confirmed   CredentialBulkJob[]       @relation("BulkJobConfirmedBy")
+
+  work_owned     WorkItem[] @relation("WorkItemOwner")
+  work_created   WorkItem[] @relation("WorkItemCreatedBy")
+  work_completed WorkItem[] @relation("WorkItemCompletedBy")
 
   @@map("staff_users")
 }
@@ -974,4 +979,49 @@ model WorkshopMessage {
   @@unique([bookingId,kind])
   @@index([sent,due])
   @@map("workshop_messages")
+}
+
+/// The admin area a follow-up belongs to. Who can see an area is decided in
+/// src/lib/permissions.ts, not here.
+enum WorkArea {
+  LEADS
+  HIRING
+  WORKSHOP
+  MASTERCLASS
+  ALUMNI
+  INVOICES
+  CONTENT
+}
+
+/// A follow-up in the admin work inbox: one next step, with an owner and a deadline.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model WorkItem {
+  id              String    @id @default(cuid())
+  area            WorkArea
+  /// Set when the follow-up was created from a lead.
+  lead_id         BigInt?
+  title           String
+  next_step       String
+  /// Private: never included in exports.
+  notes           String?
+  owner_id        String?
+  /// Calendar day in India time.
+  due_on          DateTime  @db.Date
+  completed_at    DateTime? @db.Timestamptz(6)
+  completed_by_id String?
+  created_by_id   String
+  /// Incremented on every write; a stale edit is refused instead of overwriting.
+  version         Int       @default(1)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  lead         Lead?      @relation(fields: [lead_id], references: [id], onDelete: SetNull)
+  owner        StaffUser? @relation("WorkItemOwner", fields: [owner_id], references: [id], onDelete: SetNull)
+  completed_by StaffUser? @relation("WorkItemCompletedBy", fields: [completed_by_id], references: [id], onDelete: SetNull)
+  created_by   StaffUser  @relation("WorkItemCreatedBy", fields: [created_by_id], references: [id])
+
+  @@index([completed_at, due_on])
+  @@index([owner_id])
+  @@index([lead_id])
+  @@map("work_items")
 }
