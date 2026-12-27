@@ -94,7 +94,7 @@ const FALLBACK_STORIES: Story[] = [
 // This release has no CMS, so the page uses the verified content above. When
 // the CMS lands, read faculty, stories and the cohort date from site-content.
 async function loadContent() {
-  return { mentors: FALLBACK_MENTORS, storyCards: FALLBACK_STORIES, nextCohort: "10 January 2027" };
+  return { mentors: FALLBACK_MENTORS, storyCards: FALLBACK_STORIES, nextCohort: "February 2027" };
 }
 
 // ── Icons (thin stroke, inherit currentColor) ────────────────────────

@@ -117,10 +117,10 @@ export default async function handler(
     if (hasPhone) {
       const findRes = await fetch(
         url + "/rest/v1/leads?mobile=eq." + encodeURIComponent(mobileNorm) +
-          "&select=id,email,full_name,form_type&order=created_at.asc",
+          "&select=id,email,full_name,form_type,extra&order=created_at.asc",
         { headers: auth },
       );
-      const existing: { id: number; email: string; full_name: string; form_type: string }[] =
+      const existing: { id: number; email: string; full_name: string; form_type: string; extra: Record<string, unknown> | null }[] =
         findRes.ok ? await findRes.json() : [];
 
       if (existing.length) {
@@ -133,6 +133,13 @@ export default async function handler(
         // Keep the deepest funnel step reached.
         patch.form_type = (FORM_RANK[row.form_type] ?? 0) >= (FORM_RANK[target.form_type] ?? 0)
           ? row.form_type : target.form_type;
+        // Keep the answers (city, college, degree, role…). The early save creates the lead
+        // before they are asked, so without this the final submit would drop them.
+        const answers = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== "" && v != null));
+        const extra: Record<string, unknown> = { ...(target.extra ?? {}), ...answers };
+        // "partial" only describes a lead that never finished.
+        if (!answers.partial || (target.extra && !target.extra.partial)) delete extra.partial;
+        patch.extra = extra;
         // Fill attribution only when provided (don't clobber with blanks).
         for (const k of ["background", "utm_source", "utm_medium", "utm_campaign", "landing_page"] as const) {
           if (row[k]) patch[k] = row[k];

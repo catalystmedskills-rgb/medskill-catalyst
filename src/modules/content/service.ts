@@ -326,7 +326,14 @@ export async function contentState(actor: Actor & Pick<StaffUser, "name">) {
 export type ContentState = Awaited<ReturnType<typeof contentState>>;
 
 /** Posts sent for approval that no approver has decided on in their current version. */
+/** False until the calendar migration has been applied, so the rest of the admin works without it. */
+export async function calendarReady() {
+  const [row] = await db.$queryRaw<{ ready: boolean }[]>`SELECT to_regclass('content_posts') IS NOT NULL AS ready`;
+  return row.ready;
+}
+
 export async function awaitingApproval() {
+  if (!(await calendarReady())) return 0;
   const [posts, approvers] = await Promise.all([
     db.contentPost.findMany({ where: { stage: "review", archived: false }, include: { approvals: true } }),
     approverIds(db),

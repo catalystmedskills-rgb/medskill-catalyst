@@ -43,7 +43,7 @@ export const COURSE_OUTLINES: Record<string, CourseOutline> = {
       },
       {
         title: "Industry Onboarding",
-        desc: "Get certified by MedSkills Catalyst and receive 100% placement support to transition into active sales roles.",
+        desc: "Finish with a MedSkills Catalyst certificate and a clear list of roles to apply for.",
       },
     ],
     audience: [
@@ -82,8 +82,8 @@ export const COURSE_OUTLINES: Record<string, CourseOutline> = {
         answer: "Yes, the foundation program is fully online with interactive live weekend classes and structured self-paced modules to fit your schedule.",
       },
       {
-        question: "Do you offer placement assistance?",
-        answer: "Yes, we provide 100% placement support, including resume styling, mock interviews with industry leaders, and direct referrals to top MedTech brands.",
+        question: "Do you guarantee a job?",
+        answer: "No. We do not provide or guarantee jobs. We help you prepare with resume reviews and mock interviews. Employers make every hiring decision.",
       },
       {
         question: "What happens if I miss a live session?",
@@ -203,7 +203,7 @@ export const DEFAULT_OUTLINE: CourseOutline = {
     },
     {
       title: "Fast-Track Career",
-      desc: "Get continuous mentor feedback and placement support to transition into global corporate teams.",
+      desc: "Get regular mentor feedback as you prepare for MedTech roles.",
     },
   ],
   audience: [

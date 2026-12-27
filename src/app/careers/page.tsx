@@ -168,7 +168,7 @@ export default function CareersPage() {
             </h2>
             <p className="text-[1rem] leading-relaxed text-muted">
               You own your campus. You learn from people who&apos;ve hired at Stryker and J&amp;J.
-              You build skills that actually get you hired.
+              You build skills you can use at work.
             </p>
           </div>
 

@@ -268,7 +268,7 @@ export default async function Workshop({
               <summary>Is this part of the Immersion Program?</summary>
               <p>
                 You’re signing up for the Foundation module only. The MedTech
-                Immersion Program is a separate course and costs ₹25,000.
+                Immersion Program is a separate course and costs ₹25,000 plus GST.
               </p>
             </details>
             <details>

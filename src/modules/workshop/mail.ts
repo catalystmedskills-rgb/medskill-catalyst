@@ -125,7 +125,7 @@ export async function deliver(bookingId?: string) {
       ],
       immersion: [
         "Would you like to explore the Immersion Program?",
-        "The optional ₹25,000 program goes deeper into hospital buying, MedTech sales and careers. Reply INTERESTED for a conversation or STOP to opt out.",
+        "The optional ₹25,000 (plus GST) program goes deeper into hospital buying, MedTech sales and careers. Reply INTERESTED for a conversation or STOP to opt out.",
         START + 168 * hour,
       ],
     };
