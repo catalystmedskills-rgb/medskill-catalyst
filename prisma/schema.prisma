@@ -320,6 +320,9 @@ model StaffUser {
   work_created   WorkItem[] @relation("WorkItemCreatedBy")
   work_completed WorkItem[] @relation("WorkItemCompletedBy")
 
+  content_approvals ContentApproval[]
+  content_approver  ContentApprover?
+
   @@map("staff_users")
 }
 
@@ -1024,4 +1027,165 @@ model WorkItem {
   @@index([owner_id])
   @@index([lead_id])
   @@map("work_items")
+}
+
+/// Where a post is in production. "Approved" and "changes requested" are not stored:
+/// they are worked out from the approvals of the exact version (src/modules/content/rules.ts).
+enum ContentStage {
+  make
+  draft
+  review
+  sending
+  scheduled
+  published
+}
+
+/// One planned social post.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentPost {
+  id            String       @id
+  code          String       @default("")
+  title         String
+  platform      String
+  format        String
+  /// Calendar day and clock time in India.
+  date          DateTime     @db.Date
+  time          String
+  caption       String       @default("")
+  brief         String       @default("")
+  link          String       @default("")
+  audience      String       @default("")
+  /// Name of the person making it; not always a staff account.
+  maker         String       @default("")
+  due           DateTime?    @db.Date
+  measure       String       @default("")
+  /// Ordered [{ id, type, name }], ids from content_media.
+  media         Json         @default("[]")
+  media_urls    Json         @default("[]")
+  stage         ContentStage @default(make)
+  archived      Boolean      @default(false)
+  publish_url   String?
+  outcome       String       @default("")
+  /// Buffer's id, when Buffer holds this post.
+  scheduled_id  String?
+  queue_problem String       @default("")
+  /// Buffer's copies of the files, and which files they were made from.
+  buffer_files  Json?
+  /// Incremented on every write; a stale edit is refused instead of overwriting.
+  version       Int          @default(1)
+  created_at    DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
+
+  events    ContentEvent[]
+  approvals ContentApproval[]
+  comments  ContentComment[]
+
+  @@index([date])
+  @@map("content_posts")
+}
+
+/// A post's history. Append-only.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentEvent {
+  id       String   @id @default(cuid())
+  post_id  String
+  /// Null for imports.
+  actor_id String?
+  text     String
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@index([post_id, at(sort: Desc)])
+  @@map("content_events")
+}
+
+/// One person's latest decision on a post, tied to the exact content they saw.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentApproval {
+  post_id  String
+  staff_id String
+  decision String
+  note     String   @default("")
+  content  String
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post  ContentPost @relation(fields: [post_id], references: [id])
+  staff StaffUser   @relation(fields: [staff_id], references: [id])
+
+  @@id([post_id, staff_id])
+  @@map("content_approvals")
+}
+
+/// Who may approve posts. A row with approved = false is a request to become an approver.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentApprover {
+  staff_id   String   @id
+  approved   Boolean  @default(false)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+
+  staff StaffUser @relation(fields: [staff_id], references: [id])
+
+  @@map("content_approvers")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentComment {
+  id       String   @id @default(cuid())
+  post_id  String
+  actor_id String
+  text     String
+  done     Boolean  @default(false)
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@index([post_id])
+  @@map("content_comments")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentIdea {
+  id       String   @id @default(cuid())
+  title    String
+  note     String   @default("")
+  platform String
+  actor_id String?
+  /// Set once the idea has become a post.
+  post_id  String?
+  removed  Boolean  @default(false)
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("content_ideas")
+}
+
+/// The calendar's "Still to sort out" list.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentTask {
+  id         String    @id @default(cuid())
+  title      String
+  detail     String    @default("")
+  sort_order Int?
+  done       Boolean   @default(false)
+  done_at    DateTime? @db.Timestamptz(6)
+  done_by_id String?
+  actor_id   String?
+  at         DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@map("content_tasks")
+}
+
+/// A file in the private content-media bucket. Only used once ready = true, after the server has checked it.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentMedia {
+  id          String   @id
+  storage_key String   @unique
+  type        String
+  name        String
+  size        Int
+  ready       Boolean  @default(false)
+  actor_id    String?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@map("content_media")
 }

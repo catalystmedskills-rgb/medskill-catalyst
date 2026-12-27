@@ -4,6 +4,7 @@ import { can, Permission } from "@/src/lib/permissions";
 import { MASTERCLASS_EVENT } from "@/src/modules/masterclass/event";
 import { EVENT as WORKSHOP_EVENT } from "@/src/modules/workshop/event";
 import { whatsappReady } from "@/src/modules/workshop/whatsapp";
+import { awaitingApproval } from "@/src/modules/content/service";
 import { istDay } from "./work";
 
 export type Signal = { module: string; label: string; count: number; href: string };
@@ -17,6 +18,7 @@ export async function attentionSignals(role: StaffRole, now = new Date()): Promi
   const checks: [Permission, string, string, string, () => Promise<number>][] = [
     [Permission.LeadsView, "Leads", "New leads with no owner", "/admin/leads?status=NEW", () =>
       db.lead.count({ where: { status: "NEW", assigned_to_id: null } })],
+    [Permission.ContentView, "Content", "Posts waiting for approval", "/admin/content#review", awaitingApproval],
     [Permission.HiringView, "Hiring", "Applications not reviewed yet", "/admin/careers", () =>
       db.careerApplication.count({ where: { status: "New" } })],
     [Permission.WorkshopView, "Workshop", "Workshop messages due to send", "/admin/workshop", async () =>

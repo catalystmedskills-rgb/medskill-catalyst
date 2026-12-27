@@ -29,6 +29,8 @@ export const Permission = {
   LeadsView: "leads.view",
   MasterclassView: "masterclass.view",
   ContentView: "content.view",
+  /** Plan, edit and schedule posts. Approving also needs to be on the calendar's approver list. */
+  ContentEdit: "content.edit",
   HiringView: "hiring.view",
   InvoicesView: "invoices.view",
   WorkshopView: "workshop.view",
@@ -48,7 +50,7 @@ const VIEW: Permission[] = [
 ];
 
 /** Same people who can already change leads and open applications (COUNSELOR rank and up). */
-const CRM: Permission[] = [Permission.HiringView, Permission.WorkEdit, Permission.WorkExport];
+const CRM: Permission[] = [Permission.HiringView, Permission.ContentEdit, Permission.WorkEdit, Permission.WorkExport];
 
 const ISSUE: Permission[] = [
   ...VIEW,

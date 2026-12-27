@@ -89,7 +89,8 @@ export function HubShell({ groups, account, children }: { groups: NavGroup[]; ac
           <p className="min-w-0 flex-1 truncate text-sm font-semibold text-brand-navy">{current?.name ?? "Admin"}</p>
           {account}
         </header>
-        <main className="mx-auto max-w-[1440px] px-4 py-7 lg:px-10">{children}</main>
+        {/* The calendar brings its own page margins. */}
+        <main className={path.startsWith("/admin/content") ? "" : "mx-auto max-w-[1440px] px-4 py-7 lg:px-10"}>{children}</main>
       </div>
     </div>
   );

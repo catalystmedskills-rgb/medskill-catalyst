@@ -98,8 +98,9 @@ describe("work inbox", () => {
     await setWorkDone(a, w.id, true);
     await setWorkDone(a, w.id, true);
     await setWorkDone(a, w.id, false);
-    const log = await db.auditLog.findMany({ where: { entity_type: "work_item", entity_id: w.id }, orderBy: { created_at: "asc" } });
-    expect(log.map((l) => l.action)).toEqual(["work.create", "work.update", "work.complete", "work.reopen"]);
+    const log = await db.auditLog.findMany({ where: { entity_type: "work_item", entity_id: w.id } });
+    // Sorted: rows written in the same millisecond have no reliable order.
+    expect(log.map((l) => l.action).sort()).toEqual(["work.complete", "work.create", "work.reopen", "work.update"]);
     expect(log.every((l) => l.actor_id === a.id)).toBe(true);
   });
 

@@ -1,7 +1,8 @@
 # Admin hub
 
 The admin's shell, dashboard and work inbox, ported from the MedSkills Hub prototype (27 December 2026) onto live data.
-Status: built and tested locally on `feat/admin-hub`. Not deployed; the production database has not been changed.
+Status: the shell, dashboard and work inbox went live on 28 December 2026 (production has `20261224130000_workshop` and `20261227220000_work_items`).
+The content calendar is built and tested locally. It is **not live**: its tables, its posts and its deploy still need the owner's approval.
 
 ## What is live-connected
 
@@ -11,6 +12,7 @@ Status: built and tested locally on `feat/admin-hub`. Not deployed; the producti
 | `/admin/work` | Follow-ups in the new `work_items` table: search, filters, owner, deadline, notes, done, CSV |
 | `/admin/leads/[id]` | Create and complete follow-ups on a lead; both are written to its timeline |
 | `/admin/overview` | The previous dashboard (lead pipeline and sources), unchanged |
+| `/admin/content` | The content calendar: overview, calendar, board, review, ideas, media, results, settings (not live yet) |
 | `/admin/careers` | Now checks the role on the server. With individual logins it uses the staff session instead of asking for the passcode |
 
 ## Rules in the code
@@ -21,17 +23,27 @@ Status: built and tested locally on `feat/admin-hub`. Not deployed; the producti
 - A stale edit is refused (`version`), every change is written to `audit_logs`, and notes are never exported.
 - "Today" is the calendar day in India.
 
-## Release order (needs the owner's approval)
+## Content calendar
 
-1. This branch sits on `codex/foundation-jan23-2027`. Merge the unfinished workshop changes there first.
-2. Apply `20261227220000_work_items` **before** deploying. The dashboard and lead pages read the table and fail without it. The migration only adds a type and a table.
-3. Deploy, then check with one Admin and one non-Admin login: add, edit, complete and export a follow-up.
+- The prototype's own code and styles run in a shadow root (`src/app/admin/content/`), so the admin's styles can't change its look.
+- Every rule is enforced on the server (`src/modules/content/service.ts`). An approval belongs to the exact content approved; any change cancels it.
+- Admin, Accounts and Counselor can edit. Issuer and Viewer can read, comment and ask to be an approver. Only an Admin chooses approvers.
+- Files go to the private `content-media` bucket: PNG, JPEG, WebP, GIF or MP4, up to 50 MB.
+- **Nothing here talks to Buffer.** The earlier calendar page is still the only thing that publishes. "Mark as scheduled" only records what someone did by hand.
+- Differences from the prototype: Settings is reachable, an unchanged slot is confirmed rather than booked, and the Buffer buttons are a link to the earlier page.
 
-Rollback: redeploy the previous version. The table can stay; nothing else uses it.
+### Going live (needs the owner's approval)
+
+1. Agree a moment when editing stops on the earlier page. The two calendars do not sync.
+2. Back up the production database, then apply `20261228000000_content_calendar` **before** deploying. It only adds a type and eight tables.
+3. Export the earlier calendar again and run `scripts/import-content-calendar.ts <export folder> <owner email>`. It can be repeated: posts already edited in the admin are left alone and listed.
+4. Deploy. Check an upload (the Supabase upload path has only been tested against local storage), an approval, and one read-only login.
+
+Rollback: promote the previous Vercel deployment. The tables can stay; nothing else uses them.
 
 ## Not built yet
 
-- **Content calendar and approvals.** The menu opens the existing Claude page, which stays the only thing that writes to Buffer.
-- **Automations.** All four prototype rules act on content posts, so they depend on where the calendar lives.
+- **Publishing to Buffer from the admin.** Needs a Buffer API key stored as a server-side variable in Vercel.
+- **Automations.** All four prototype rules act on content posts, so they follow once the calendar is live.
 - **Stage boards for Hiring, Workshop and Masterclass.** The prototype's stages are examples and differ from the real ones. The existing pages are kept.
 - Invoices still open the older billing page.
