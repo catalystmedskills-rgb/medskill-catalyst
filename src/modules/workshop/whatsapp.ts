@@ -1,8 +1,10 @@
+import { isWaNote, templatePayload } from "./templates";
 import "server-only";
 export function whatsappReady() {
   const env = process.env;
   return Boolean(
     env.FOUNDATION_WA_ENABLED === "true" &&
+    env.FOUNDATION_JAN27_TEMPLATES_APPROVED === "true" &&
     env.WA_TOKEN &&
     env.WA_APP_SECRET &&
     env.WA_VERIFY_TOKEN &&
@@ -10,9 +12,13 @@ export function whatsappReady() {
     /^v\d+\.\d+$/.test(env.WA_VERSION || ""),
   );
 }
-export async function sendReminder(phone: string, kind: string) {
-  if (!whatsappReady() || !["wa_saturday", "wa_sunday"].includes(kind))
-    return false;
+export async function sendReminder(
+  phone: string,
+  kind: string,
+  urls: string[],
+) {
+  const note = kind.replace(/^wa_/, "");
+  if (!whatsappReady() || note === kind || !isWaNote(note)) return false;
   const env = process.env;
   const result = await fetch(
     "https://graph.facebook.com/" +
@@ -31,10 +37,7 @@ export async function sendReminder(phone: string, kind: string) {
         messaging_product: "whatsapp",
         to: phone.replace(/^\+/, ""),
         type: "template",
-        template: {
-          name: "msc_foundation_" + kind.slice(3),
-          language: { code: "en" },
-        },
+        template: templatePayload(note, urls),
       }),
     },
   );

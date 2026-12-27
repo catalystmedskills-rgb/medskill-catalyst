@@ -4,6 +4,9 @@ on:
   schedule:
     - cron: "7,22,37,52 * 1-30 1 *"
     - cron: "7,37 * 26-31 12 *"
+    # Extra runs around 17:00 and 17:15 IST. Four minutes of slack for delivery lag.
+    - cron: "31,46 11 23,24 1 *"
+    - cron: "1,16 12 23,24 1 *"
 permissions: {}
 concurrency:
   group: foundation-delivery

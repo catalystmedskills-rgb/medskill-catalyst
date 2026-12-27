@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 430" fill="none">
+<title>Workshop case study. A patient monitor with illustrative screen readings</title>
+<defs>
+ <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M0 30V0H30" stroke="#4ad0ff" stroke-opacity=".17" stroke-width="1"/></pattern>
+ <linearGradient id="shell" x2="1" y2=".7"><stop stop-color="#86deff"/><stop offset=".14" stop-color="#bce7f9"/><stop offset=".59" stop-color="#78b5d3"/><stop offset="1" stop-color="#347aa6"/></linearGradient>
+ <linearGradient id="side" x2=".1" y2="1"><stop stop-color="#73bade"/><stop offset=".2" stop-color="#255882"/><stop offset="1" stop-color="#0a2741"/></linearGradient>
+ <linearGradient id="glass" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#041421"/><stop offset=".63" stop-color="#0b2438"/><stop offset="1" stop-color="#143d56"/></linearGradient>
+ <radialGradient id="light"><stop stop-color="#0888cc" stop-opacity=".42"/><stop offset="1" stop-color="#00589e" stop-opacity="0"/></radialGradient>
+ <path fill="none" id="beat" d="M0 0h10q5 -8 10 0h6l3 6 4 -32 4 37 4 -11h7q7 -14 16 0h9"/>
+ <path fill="none" id="wave" d="M0 0q9 -46 15 -31t10 10q4 -6 7 0t16 21"/>
+ <path id="vent" d="M0 0v41" stroke="#071f34" stroke-width="3" stroke-linecap="round"/>
+</defs>
+<ellipse cx="312" cy="216" rx="300" ry="210" fill="url(#light)"/>
+<rect width="600" height="430" fill="url(#grid)"/>
+<g stroke="#4ad0ff" stroke-width="1" opacity=".4"><circle cx="304" cy="221" r="198" stroke-dasharray="2 6"/><path d="M25 60h10m-5 -5v10m505 295h10m-5 -5v10M55 330h10m-5 -5v10m475 -275h10m-5 -5v10"/></g>
+<g transform="matrix(.97 -.106 0 1 93 98)">
+<path d="M388 108C500 117 424 239 486 254S503 293 573 293M15 208C-64 195 -17 269 -65 283S-95 295 -145 285" stroke="#4ad0ff" stroke-width="4"/>
+<path d="M43 249v27q0 7 9 7h47l17 -10v-23m166 2v24q0 7 9 7h47l17 -10v-23" fill="url(#side)" stroke="#6098ba"/>
+<path d="M95 1v-25q0 -22 24 -22h140q22 0 22 22V1h-18v-20q0 -10 -11 -10H124q-10 0 -10 10V1Z" fill="url(#shell)" stroke="#b2ecff"/>
+<path d="M20 -5L62 -22H393q22 0 22 26v210q0 19 -13 25l-48 25z" fill="url(#side)" stroke="#69bcdc"/>
+<g transform="translate(374 51) skewY(-24)"><use href="#vent"/><use href="#vent" x="6"/><use href="#vent" x="12"/><use href="#vent" x="18"/><use href="#vent" x="24"/><use href="#vent" x="30"/></g>
+<rect y="-6" width="360" height="270" rx="22" fill="url(#shell)" stroke="#b7ebff" stroke-width="2"/>
+<rect x="9" y="4" width="342" height="217" rx="15" fill="#031727" stroke="#123f5e" stroke-width="3"/>
+<rect x="18" y="13" width="324" height="198" rx="8" fill="url(#glass)"/>
+<g font-family="Arial,sans-serif" fill="#9dbed5" font-size="10">
+<text x="31" y="32" letter-spacing="2">DEMO</text><text x="259" y="32">MONITOR</text><path d="M30 40h297M250 49v150M30 99h297M30 150h297" stroke="#204359"/>
+<g stroke="#4ad0ff" stroke-width="2" stroke-linejoin="round" transform="translate(28 78)"><use href="#beat"/><use href="#beat" x="73"/><use href="#beat" x="146"/></g>
+<g stroke="#c9f3ff" stroke-width="1.8" transform="translate(32 141)"><use href="#wave"/><use href="#wave" x="48"/><use href="#wave" x="96"/><use href="#wave" x="144"/><path fill="none" d="M192 0q9 -46 15 -31l5 8"/></g>
+<path fill="none" d="M30 181q25 -38 55 0t53 0t53 0t53 0" stroke="#69aadb" stroke-width="2"/>
+<text x="262" y="58">HR</text><text x="262" y="115">SpO₂</text><text x="262" y="165">RESP</text>
+<g font-weight="bold" font-size="38"><text x="276" y="91" fill="#4ad0ff">72</text><text x="276" y="145" fill="#c9f3ff">98</text><text x="276" y="197" fill="#69aadb">16</text></g>
+</g>
+<g fill="#123853"><circle cx="32" cy="242" r="11"/><rect x="161" y="236" width="23" height="11" rx="4"/><rect x="191" y="236" width="23" height="11" rx="4"/><rect x="221" y="236" width="23" height="11" rx="4"/><rect x="251" y="236" width="23" height="11" rx="4"/><circle cx="322" cy="241" r="17" stroke="#8abed9"/><circle cx="322" cy="241" r="12" fill="url(#side)" stroke="#4ad0ff"/></g>
+<path d="M32 235v7m-4 -4a6 6 0 1 0 8 0" stroke="#4ad0ff" stroke-width="1.6"/>
+</g>
+</svg>

@@ -1,9 +1,11 @@
 import { it, expect, vi, afterEach } from "vitest";
 import { createHmac } from "node:crypto";
+import { existsSync } from "node:fs";
 import { db } from "@/src/lib/db";
+import { POST as status } from "@/src/app/api/workshop/status/route";
 import { POST as order } from "@/src/app/api/workshop/order/route";
 import { POST as hook } from "@/src/app/api/webhooks/razorpay/route";
-import { mode, START } from "@/src/modules/workshop/event";
+import { CONSENT, mode, pageState, START } from "@/src/modules/workshop/event";
 import { deliver, schedule } from "@/src/modules/workshop/mail";
 
 afterEach(() => {
@@ -15,10 +17,48 @@ it("closes on time and schedules only eligible dates and follow-ups", () => {
   expect(mode(START)).toBe("closed");
   expect(schedule(START - 500, false).map((x) => x.kind)).toEqual([
     "confirmation",
-    "sunday",
+    "day2",
     "recap",
   ]);
-  expect(schedule(START - 10 * 86400000, true)).toHaveLength(6);
+  expect(schedule(START - 10 * 86400000, true).map((x) => x.kind)).toEqual([
+    "confirmation",
+    "listing",
+    "tomorrow",
+    "day1",
+    "day2",
+    "recap",
+    "immersion",
+  ]);
+});
+it("never shows the simulated checkout in production", () => {
+  const before = START - 10 * 86400000;
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("FOUNDATION_ENABLED", "");
+  vi.stubEnv("WORKSHOP_PROTOTYPE", "");
+  expect(pageState(before)).toBe("soon");
+  vi.stubEnv("WORKSHOP_PROTOTYPE", "true");
+  expect(pageState(before)).toBe("soon");
+  expect(pageState(START)).toBe("closed");
+  vi.stubEnv("VERCEL_ENV", "");
+  expect(pageState(before)).toBe("preview");
+  for (const [k, v] of Object.entries({
+    WORKSHOP_PROTOTYPE: "",
+    VERCEL_ENV: "production",
+    FOUNDATION_ENABLED: "true",
+    FOUNDATION_OPEN: "true",
+    FOUNDATION_DAY1_URL: "https://zoom.us/j/12345678",
+    FOUNDATION_DAY2_URL: "https://zoom.us/j/87654321",
+    DATABASE_URL: "local",
+    CRON_SECRET: "local",
+    RAZORPAY_KEY_ID: "rzp_live_sample",
+    RAZORPAY_KEY_SECRET: "local",
+    RAZORPAY_WEBHOOK_SECRET: "local",
+    RESEND_API_KEY: "local",
+  }))
+    vi.stubEnv(k, v);
+  expect(pageState(before)).toBe("live");
+  vi.stubEnv("RAZORPAY_KEY_ID", "rzp_test_sample");
+  expect(pageState(before)).toBe("soon");
 });
 it("checks price and origin, reuses orders, handles duplicate captures, retries and refunds", async () => {
   vi.spyOn(Date, "now").mockReturnValue(START - 10 * 86400000);
@@ -42,7 +82,7 @@ it("checks price and origin, reuses orders, handles duplicate captures, retries 
       orders++;
       expect(JSON.parse(String(o.body)).amount).toBe(250000);
       return Response.json({
-        id: "order_jan",
+        id: "order_jan2027",
         currency: "INR",
         amount: 250000,
       });
@@ -76,6 +116,17 @@ it("checks price and origin, reuses orders, handles duplicate captures, retries 
   expect((await book()).status).toBe(200);
   expect((await book()).status).toBe(200);
   expect(orders).toBe(1);
+  const confirmed = async (paymentId = "pay_jan2027") => {
+    const response = await status(
+      new Request("https://local.test/api/workshop/status", {
+        method: "POST",
+        headers: { origin: "https://local.test" },
+        body: JSON.stringify({ orderId: "order_jan2027", paymentId }),
+      }),
+    );
+    return response.json();
+  };
+  expect(await confirmed()).toEqual({ confirmed: false });
   const post = (
     id: string,
     amount: number,
@@ -85,12 +136,12 @@ it("checks price and origin, reuses orders, handles duplicate captures, retries 
     const body = JSON.stringify({
       event: refund ? "refund.processed" : "payment.captured",
       payload: refund
-        ? { refund: { entity: { payment_id: "pay_jan" } } }
+        ? { refund: { entity: { payment_id: "pay_jan2027" } } }
         : {
             payment: {
               entity: {
-                order_id: "order_jan",
-                id: "pay_jan",
+                order_id: "order_jan2027",
+                id: "pay_jan2027",
                 amount,
                 currency: "INR",
                 status: "captured",
@@ -117,6 +168,8 @@ it("checks price and origin, reuses orders, handles duplicate captures, retries 
   expect((await post("ok", 250000)).status).toBe(200);
   expect((await post("ok", 250000)).status).toBe(200);
   expect(mails).toBe(1);
+  expect(await confirmed()).toEqual({ confirmed: true });
+  expect(await confirmed("pay_another")).toEqual({ confirmed: false });
   await db.workshopMessage.updateMany({
     where: { kind: "confirmation" },
     data: { due: new Date(0) },
@@ -126,12 +179,13 @@ it("checks price and origin, reuses orders, handles duplicate captures, retries 
   expect(mails).toBe(2);
   expect((await book()).status).toBe(409);
   expect((await post("refund", 250000, "local", true)).status).toBe(200);
+  expect(await confirmed()).toEqual({ confirmed: false });
   expect(
     await db.workshopBooking.count({ where: { refunded: { not: null } } }),
   ).toBe(1);
 });
 
-it("queues two WhatsApp reminders only with opt-in and honors signed STOP", async () => {
+it("queues WhatsApp messages only with opt-in and honors signed STOP", async () => {
   expect(
     schedule(START - 72 * 3600000, false, true).filter((m) =>
       m.kind.startsWith("wa_"),
@@ -188,3 +242,383 @@ it("queues two WhatsApp reminders only with opt-in and honors signed STOP", asyn
       .whatsapp,
   ).toBe(false);
 });
+
+it("reconciles signed test checkout once and puts each Zoom link on its own day", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(START - 86400000);
+  const urls = [
+    "https://zoom.us/j/12345678?pwd=first&lang=en",
+    "https://zoom.us/j/87654321?pwd=second",
+  ];
+  for (const [key, value] of Object.entries({
+    FOUNDATION_ENABLED: "true",
+    FOUNDATION_OPEN: "true",
+    FOUNDATION_DAY1_URL: urls[0],
+    FOUNDATION_DAY2_URL: urls[1],
+    RAZORPAY_KEY_ID: "rzp_test_sample",
+    RAZORPAY_KEY_SECRET: "local",
+    RAZORPAY_WEBHOOK_SECRET: "local",
+    CRON_SECRET: "local",
+    RESEND_API_KEY: "local",
+    VERCEL_ENV: "preview",
+  }))
+    vi.stubEnv(key, value);
+  const orderId = "order_testlocal",
+    paymentId = "pay_testlocal";
+  const b = await db.workshopBooking.create({
+    data: {
+      orderId,
+      event: "foundation-2027-01-23",
+      amount: 250000,
+      name: "Test Student",
+      email: "workshop@example.org",
+      phone: "+919000000011",
+      stage: "Student",
+      attribution: {},
+      consentVersion: "foundation-v1",
+    },
+  });
+  const signature = createHmac("sha256", "local")
+    .update(orderId + "|" + paymentId)
+    .digest("hex");
+  let captured = false,
+    lookups = 0;
+  const mail: { html: string; text: string; subject: string }[] = [];
+  vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+    if (url.endsWith("/emails")) {
+      mail.push(JSON.parse(String(opts.body)));
+      return Response.json({ id: "test" });
+    }
+    if (url.endsWith("/payments/" + paymentId)) {
+      lookups++;
+      return Response.json({
+        id: paymentId,
+        order_id: orderId,
+        amount: 250000,
+        currency: "INR",
+        amount_refunded: 0,
+        captured,
+        status: captured ? "captured" : "authorized",
+      });
+    }
+    throw Error("Unexpected request");
+  });
+  async function check(sig: string) {
+    const result = await status(
+      new Request("https://local.test/api/workshop/status", {
+        method: "POST",
+        headers: { origin: "https://local.test" },
+        body: JSON.stringify({ orderId, paymentId, signature: sig }),
+      }),
+    );
+    return (await result.json()).confirmed;
+  }
+  expect(await check("0".repeat(64))).toBe(false);
+  expect(lookups).toBe(0);
+  expect(await check(signature)).toBe(false);
+  expect(mail).toHaveLength(0);
+  captured = true;
+  expect(await check(signature)).toBe(true);
+  expect(await check(signature)).toBe(true);
+  expect(mail).toHaveLength(1);
+  expect(mail[0].subject).toContain("[TEST]");
+  expect(
+    [...mail[0].html.matchAll(/href="(https:[^"]+)"/g)]
+      .map((m) => m[1].replaceAll("&amp;", "&"))
+      .filter((url) => !url.startsWith("https://calendar.google.com/")),
+  ).toEqual(urls);
+  urls.forEach((url) => expect(mail[0].text).toContain(url));
+  expect(await db.workshopMessage.count({ where: { bookingId: b.id } })).toBe(
+    1,
+  );
+});
+
+import {
+  confirmationEmail,
+  groupInvite,
+  noteEmail,
+  notes,
+  type Note,
+} from "@/src/modules/workshop/confirmation";
+import {
+  templatePayload,
+  templateSpec,
+  waNotes,
+  type WaNote,
+} from "@/src/modules/workshop/templates";
+import { sendReminder, whatsappReady } from "@/src/modules/workshop/whatsapp";
+const h = 3600000;
+const ist = (d: Date) =>
+  new Date(+d + 5.5 * h).toISOString().slice(5, 16).replace("T", " ");
+it("sends everyone the emails and adds WhatsApp without replacing them", () => {
+  const early = START - 500 * h;
+  const emails = schedule(early, false);
+  expect(emails.slice(1).map((m) => [m.kind, ist(m.due)])).toEqual([
+    ["people", "01-05 18:00"],
+    ["jobs", "01-12 18:00"],
+    ["listing", "01-17 11:00"],
+    ["tomorrow", "01-22 18:00"],
+    ["day1", "01-23 17:00"],
+    ["day2", "01-24 17:00"],
+    ["recap", "01-25 12:00"],
+  ]);
+  const both = schedule(early, false, true);
+  expect(both.filter((m) => !m.kind.startsWith("wa_"))).toEqual(emails);
+  expect(
+    both
+      .filter((m) => m.kind.startsWith("wa_"))
+      .map((m) => [m.kind, ist(m.due)]),
+  ).toEqual([
+    ["wa_jobs", "01-13 18:00"],
+    ["wa_listing", "01-19 18:00"],
+    ["wa_day1", "01-23 17:15"],
+    ["wa_day2", "01-24 17:15"],
+  ]);
+  // Bought the evening before: no pile-up on top of the confirmation.
+  expect(schedule(START - 20 * h, false, true).map((m) => m.kind)).toEqual([
+    "confirmation",
+    "day1",
+    "wa_day1",
+    "day2",
+    "wa_day2",
+    "recap",
+  ]);
+});
+it("builds every email with the right links, no dashes and a readable text version", () => {
+  const urls = ["https://zoom.us/j/12345678?a=1&b=2", "https://zoom.us/j/87654321"];
+  const links = { tomorrow: [0, 1], day1: [0], day2: [1] } as Partial<
+    Record<Note, number[]>
+  >;
+  const all = (Object.keys(notes) as Note[]).map(
+    (kind) => [links[kind] ?? [], noteEmail(kind, urls, "<b>Asha</b>")] as const,
+  );
+  all.push([[0, 1], confirmationEmail(urls, false, "<b>Asha</b>")]);
+  for (const [expected, mail] of all) {
+    urls.forEach((url, i) =>
+      expect(mail.text.includes(url)).toBe(expected.includes(i)),
+    );
+    expect(mail.html).not.toContain("<b>Asha");
+    expect(mail.text.replaceAll("<b>Asha</b>", "")).not.toMatch(/<\/?(p|b|td|a|div|table)\b|&(amp|nbsp|lt);/);
+    expect(mail.subject + mail.text).not.toMatch(/[—–]|undefined/);
+    for (const [, file] of mail.html.matchAll(
+      /medskillscatalyst\.com\/((?:workshop|assets)\/[^"')]+)/g,
+    ))
+      expect(existsSync("public/" + file), file).toBe(true);
+  }
+  for (const kind of Object.keys(waNotes) as WaNote[]) {
+    const { image, name } = templateSpec(kind);
+    expect(name).toBe(`msc_jan27_${kind}_v2`);
+    expect(existsSync("public/" + image.split(".com/")[1])).toBe(true);
+  }
+});
+it("hides untrusted or missing groups and escapes learner names", () => {
+  const urls = ["https://zoom.us/j/12345678", "https://zoom.us/j/87654321"];
+  vi.stubEnv(
+    "FOUNDATION_JAN27_GROUP_URL",
+    "https://chat.whatsapp.com.example.org/not-a-group",
+  );
+  expect(groupInvite()).toBeUndefined();
+  const link = "https://chat.whatsapp.com/ExampleTokenForTestsOnly";
+  vi.stubEnv("FOUNDATION_JAN27_GROUP_URL", link);
+  const mail = confirmationEmail(urls, false, "<script> Tester");
+  expect(mail.html).not.toContain("<script>");
+  expect(mail.html).toContain(link);
+  expect(mail.text).toContain(link);
+  expect(confirmationEmail(urls, true).html).not.toContain(link);
+  expect(noteEmail("day2", urls).html).not.toContain(urls[0]);
+  expect(noteEmail("day1", urls).text).not.toContain(urls[1]);
+});
+it("requires approval before using WhatsApp and only supplies the matching session link", async () => {
+  const urls = ["https://zoom.us/j/12345678", "https://zoom.us/j/87654321"];
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(Response.json({ messages: [{ id: "sample" }] }));
+  vi.stubGlobal("fetch", fetcher);
+  for (const [k, v] of Object.entries({
+    FOUNDATION_WA_ENABLED: "true",
+    WA_TOKEN: "sample",
+    WA_VERIFY_TOKEN: "test",
+    WA_APP_SECRET: "sample",
+    WA_PHONE_ID: "1234",
+    WA_VERSION: "v23.0",
+    FOUNDATION_JAN27_TEMPLATES_APPROVED: "false",
+  }))
+    vi.stubEnv(k, v);
+  expect(whatsappReady()).toBe(false);
+  expect(await sendReminder("+919000000010", "wa_jobs", urls)).toBe(false);
+  expect(fetcher).not.toHaveBeenCalled();
+  vi.stubEnv("FOUNDATION_JAN27_TEMPLATES_APPROVED", "true");
+  expect(await sendReminder("+919000000010", "wa_people", urls)).toBe(false);
+  expect(await sendReminder("+919000000010", "wa_day2", urls)).toBe(true);
+  const msg = JSON.parse(fetcher.mock.calls[0][1].body);
+  expect(msg.template.components[0].parameters[0].image.link).toContain(
+    "wa-day2.jpg",
+  );
+  expect(msg.template.components[1].parameters[0].text).toBe(urls[1]);
+  expect(templatePayload("jobs", urls).components).toHaveLength(1);
+});
+
+it("limits cohort access to signed paid bookings, stops WhatsApp on opt-out and keeps emails going", async () => {
+  const now = Date.now(),
+    orderId = "order_access2027",
+    paymentId = "pay_access2027";
+  const group = "https://chat.whatsapp.com/ExampleTokenForTestsOnly";
+  for (const [key, value] of Object.entries({
+    FOUNDATION_JAN27_GROUP_URL: group,
+    FOUNDATION_ENABLED: "true",
+    FOUNDATION_OPEN: "true",
+    WORKSHOP_PROTOTYPE: "false",
+    VERCEL_ENV: "production",
+    RAZORPAY_KEY_ID: "rzp_live_mock",
+    RAZORPAY_KEY_SECRET: "local",
+    RAZORPAY_WEBHOOK_SECRET: "local",
+    CRON_SECRET: "local",
+    RESEND_API_KEY: "local",
+    FOUNDATION_DAY1_URL: "https://zoom.us/j/11112222",
+    FOUNDATION_DAY2_URL: "https://zoom.us/j/33334444",
+    FOUNDATION_WA_ENABLED: "true",
+    WA_TOKEN: "mock",
+    WA_APP_SECRET: "mock",
+    WA_VERIFY_TOKEN: "mock",
+    WA_PHONE_ID: "1234",
+    WA_VERSION: "v23.0",
+    FOUNDATION_JAN27_TEMPLATES_APPROVED: "true",
+  }))
+    vi.stubEnv(key, value);
+  vi.spyOn(Date, "now").mockReturnValue(START - 12 * 86400000);
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+    calls.push(url + " " + opts.body);
+    return Response.json({ id: "mock" });
+  });
+  const b = await db.workshopBooking.create({
+    data: {
+      event: "foundation-2027-01-23",
+      name: "Mock Learner",
+      amount: 250000,
+      orderId,
+      phone: "+919000000012",
+      email: "case@example.com",
+      stage: "Student",
+      whatsapp: true,
+      attribution: {},
+      consentVersion: CONSENT,
+    },
+  });
+  const signature = createHmac("sha256", "local")
+    .update(orderId + "|" + paymentId)
+    .digest("hex");
+  const check = async (sig: string) =>
+    (
+      await status(
+        new Request("https://local.test/api/workshop/status", {
+          method: "POST",
+          headers: { origin: "https://local.test" },
+          body: JSON.stringify({ orderId, paymentId, signature: sig }),
+        }),
+      )
+    ).json();
+  expect(await check(signature)).toEqual({ confirmed: false });
+  const { capture } = await import("@/src/modules/workshop/mail");
+  const payment = {
+    id: paymentId,
+    order_id: orderId,
+    status: "captured",
+    amount: 250000,
+    currency: "INR",
+  };
+  await capture(payment);
+  await capture(payment);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toContain(group);
+  expect((await check("0".repeat(64))).group).toBeUndefined();
+  expect(await check(signature)).toEqual({ confirmed: true, group });
+  const due = async (kind: string) =>
+    db.workshopMessage.updateMany({
+      where: { bookingId: b.id, kind },
+      data: { due: new Date(now - 5000) },
+    });
+  vi.stubEnv("FOUNDATION_WA_ENABLED", "false");
+  await due("wa_jobs");
+  await deliver(b.id);
+  expect(calls).toHaveLength(1); // Waits while WhatsApp is off.
+  vi.stubEnv("FOUNDATION_WA_ENABLED", "true");
+  await deliver(b.id);
+  await deliver(b.id);
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toContain("msc_jan27_jobs_v2");
+  await db.workshopBooking.update({
+    where: { id: b.id },
+    data: { whatsapp: false },
+  });
+  await due("wa_day1");
+  await due("day1");
+  await deliver(b.id);
+  await deliver(b.id);
+  expect(calls).toHaveLength(3);
+  expect(calls[2]).toContain("api.resend.com");
+  expect(calls[2]).toContain("11112222");
+  expect(calls[2]).not.toContain("33334444");
+  await db.workshopBooking.update({
+    where: { id: b.id },
+    data: { refunded: new Date() },
+  });
+  await due("day2");
+  await deliver(b.id);
+  expect(calls).toHaveLength(3);
+  expect(await check(signature)).toEqual({ confirmed: false });
+});
+
+it("keeps calendar and group actions hidden while pending and uses only confirmed minutes",()=>{
+ const urls=["https://zoom.us/j/11112222","https://zoom.us/j/33334444"];
+ vi.stubEnv("FOUNDATION_JAN27_GROUP_URL","");
+ for(const duration of ["","0","invalid","-10","900"]){
+   vi.stubEnv("FOUNDATION_JAN27_DURATION_MINUTES",duration);
+   for(const msg of [confirmationEmail(urls,false),noteEmail("tomorrow",urls)]){
+     expect(msg.html+msg.text).not.toMatch(/calendar.google.com|Join the January group/);
+   }
+ }
+ vi.stubEnv("FOUNDATION_JAN27_DURATION_MINUTES","90");
+ const msg=confirmationEmail(urls,false);
+ const links=[...msg.text.matchAll(/https:\/\/calendar.google.com\/\S+/g)].map(m=>new URL(m[0]));
+ expect(links.map(u=>u.searchParams.get("dates"))).toEqual(["20270123T123000Z/20270123T140000Z","20270124T123000Z/20270124T140000Z"]);
+ for(const u of links)expect(decodeURIComponent(u.href)).not.toContain("zoom.us");
+ for(const k of ["day1","day2"] as const)expect(noteEmail(k,urls).text).toContain("6 PM IST");
+});
+
+it("drains a cohort across the 30-message boundary without duplicate or expired reminders", async () => {
+  const { EVENT } = await import("@/src/modules/workshop/event");
+  const due = new Date(START - 3600000);
+  vi.useFakeTimers({toFake:["Date"]});
+  vi.setSystemTime(+due + 1000);
+  const ids = Array.from({length:31},(_,i)=>"jan27_batch_"+i);
+  try {
+    vi.stubEnv("RAZORPAY_KEY_ID","rzp_live_mock");
+    vi.stubEnv("RESEND_API_KEY","mock");
+    vi.stubEnv("FOUNDATION_DAY1_URL","https://zoom.us/j/11112222");
+    vi.stubEnv("FOUNDATION_DAY2_URL","https://zoom.us/j/33334444");
+    const recipients:string[]=[];
+    vi.stubGlobal("fetch",async (url:string,opts:RequestInit)=>{
+      expect(url).toContain("api.resend.com");
+      const data=JSON.parse(String(opts.body));
+      expect(data.text).toContain("11112222");
+      recipients.push(String(data.to));
+      return Response.json({id:"mock"});
+    });
+    await db.workshopBooking.createMany({data:ids.map((id,i)=>({
+      id,event:EVENT,name:"Batch Learner",email:id+"@example.com",
+      phone:"+9191000000"+String(i).padStart(2,"0"),stage:"Student",
+      consentVersion:CONSENT,attribution:{},amount:250000,paid:due
+    }))});
+    await db.workshopMessage.createMany({data:ids.map(bookingId=>({bookingId,kind:"day1",due}))});
+    expect((await deliver()).delivered).toBe(30);
+    expect((await deliver()).delivered).toBe(1);
+    await db.workshopMessage.create({data:{bookingId:ids[0],kind:"tomorrow",due}});
+    expect((await deliver()).delivered).toBe(0);
+    expect(recipients).toHaveLength(31);
+    expect(new Set(recipients).size).toBe(31);
+  } finally {
+    vi.useRealTimers();
+    await db.workshopMessage.deleteMany({where:{bookingId:{in:ids}}});
+    await db.workshopBooking.deleteMany({where:{id:{in:ids}}});
+  }
+},45000);
