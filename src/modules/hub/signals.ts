@@ -1,10 +1,11 @@
 import { db } from "@/src/lib/db";
-import type { StaffRole } from "@/src/generated/prisma/enums";
+import type { StaffUser } from "@/src/generated/prisma/client";
 import { can, Permission } from "@/src/lib/permissions";
 import { MASTERCLASS_EVENT } from "@/src/modules/masterclass/event";
 import { EVENT as WORKSHOP_EVENT } from "@/src/modules/workshop/event";
 import { whatsappReady } from "@/src/modules/workshop/whatsapp";
 import { awaitingApproval } from "@/src/modules/content/service";
+import { leadScope } from "@/src/modules/leads/scope";
 import { istDay } from "./work";
 
 export type Signal = { module: string; label: string; count: number; href: string };
@@ -13,11 +14,11 @@ export type Signal = { module: string; label: string; count: number; href: strin
  * Things in the live tables that are waiting on someone. Each is a plain count
  * of an existing state, read-only, and limited to what the role can open.
  */
-export async function attentionSignals(role: StaffRole, now = new Date()): Promise<Signal[]> {
+export async function attentionSignals({ id, role }: Pick<StaffUser, "id" | "role">, now = new Date()): Promise<Signal[]> {
   const today = new Date(`${istDay(now)}T00:00:00Z`);
   const checks: [Permission, string, string, string, () => Promise<number>][] = [
-    [Permission.LeadsView, "Leads", "New leads with no owner", "/admin/leads?status=NEW", () =>
-      db.lead.count({ where: { status: "NEW", assigned_to_id: null } })],
+    [Permission.LeadsView, "Leads", "New leads with no owner", "/admin/leads?status=NEW&owner=none", async () =>
+      (await leadScope({ id, role })) === "own" ? 0 : db.lead.count({ where: { status: "NEW", assigned_to_id: null } })],
     [Permission.ContentView, "Content", "Posts waiting for approval", "/admin/content#review", awaitingApproval],
     [Permission.HiringView, "Hiring", "Applications not reviewed yet", "/admin/careers", () =>
       db.careerApplication.count({ where: { status: "New" } })],

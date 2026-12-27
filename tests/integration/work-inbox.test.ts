@@ -145,9 +145,9 @@ describe("hub navigation and signals", () => {
     await lead();
     await db.invoice.create({ data: { invoice_no: randomUUID(), bill_name: "X", due_date: new Date("2027-01-09") } });
     await db.invoice.create({ data: { invoice_no: randomUUID(), bill_name: "Y", due_date: new Date("2027-01-09"), status: "paid" } });
-    const admin = await attentionSignals("ADMIN", NOW);
+    const admin = await attentionSignals(await staff("ADMIN"), NOW);
     expect(admin.find((s) => s.module === "Invoices")?.count).toBe(1);
     expect(admin.find((s) => s.module === "Leads")!.count).toBeGreaterThan(0);
-    expect((await attentionSignals("COUNSELOR", NOW)).some((s) => s.module === "Invoices")).toBe(false);
+    expect((await attentionSignals(await staff("COUNSELOR"), NOW)).some((s) => s.module === "Invoices")).toBe(false);
   });
 });

@@ -323,6 +323,14 @@ model StaffUser {
   content_approvals ContentApproval[]
   content_approver  ContentApprover?
 
+  profile       StaffProfile?  @relation("ProfileOf")
+  reports       StaffProfile[] @relation("ProfileManager")
+  work_comments WorkComment[]
+  notifications Notification[]
+  takes         ContentTake[]
+  cases_owned   PaymentCase[]  @relation("CaseOwner")
+  cases_closed  PaymentCase[]  @relation("CaseClosedBy")
+
   @@map("staff_users")
 }
 
@@ -1016,6 +1024,14 @@ model WorkItem {
   /// Set when a content automation created this, so it can close it once the step is done.
   content_post_id String?
   content_step    String?
+  /// task | script_change | reschedule
+  kind             String   @default("task")
+  /// assigned | in_progress | waiting | blocked | in_review | cancelled. Finished is completed_at.
+  state            String   @default("assigned")
+  priority         String   @default("normal")
+  blocked_reason   String   @default("")
+  collaborator_ids String[] @default([])
+  depends_on_id    String?
   /// Incremented on every write; a stale edit is refused instead of overwriting.
   version         Int       @default(1)
   created_at      DateTime  @default(now()) @db.Timestamptz(6)
@@ -1025,6 +1041,9 @@ model WorkItem {
   owner        StaffUser? @relation("WorkItemOwner", fields: [owner_id], references: [id], onDelete: SetNull)
   completed_by StaffUser? @relation("WorkItemCompletedBy", fields: [completed_by_id], references: [id], onDelete: SetNull)
   created_by   StaffUser  @relation("WorkItemCreatedBy", fields: [created_by_id], references: [id])
+  depends_on   WorkItem?  @relation("WorkItemDependsOn", fields: [depends_on_id], references: [id], onDelete: SetNull)
+  dependents   WorkItem[] @relation("WorkItemDependsOn")
+  comments     WorkComment[]
 
   @@index([completed_at, due_on])
   @@index([owner_id])
@@ -1122,6 +1141,7 @@ model ContentPost {
   bookings  ContentBooking[]
   runs      ContentRuleRun[]
   metrics   ContentMetric[]
+  takes     ContentTake[]
 
   @@index([date])
   @@index([shoot_id])
@@ -1233,6 +1253,8 @@ model ContentMedia {
   actor_id    String?
   created_at  DateTime @default(now()) @db.Timestamptz(6)
 
+  takes ContentTake[]
+
   @@map("content_media")
 }
 
@@ -1281,6 +1303,8 @@ model ContentShoot {
   props      String   @default("")
   notes      String   @default("")
   cancelled  Boolean  @default(false)
+  /// The start time the speaker confirmed; only counts while it equals starts_at.
+  confirmed_for DateTime? @db.Timestamptz(6)
   version    Int      @default(1)
 
   speaker ContentSpeaker @relation(fields: [speaker_id], references: [id])
@@ -1390,4 +1414,113 @@ model ContentMember {
   role     String
 
   @@map("content_members")
+}
+
+// ── Business workspace (src/modules/workspace) ─────────────────────
+
+model WorkComment {
+  id           String   @id @default(cuid())
+  work_item_id String
+  staff_id     String
+  text         String
+  /// Evidence or an attachment, as an https link.
+  link         String   @default("")
+  at           DateTime @default(now()) @db.Timestamptz(6)
+
+  item  WorkItem  @relation(fields: [work_item_id], references: [id], onDelete: Cascade)
+  staff StaffUser @relation(fields: [staff_id], references: [id], onDelete: Restrict)
+
+  @@index([work_item_id])
+  @@map("work_comments")
+}
+
+/// Who someone is at work. Sign-in and role stay on StaffUser.
+model StaffProfile {
+  staff_id    String   @id
+  department  String   @default("")
+  designation String   @default("")
+  manager_id  String?
+  /// Whose work they can see: own | team | department | org. Admins see everything.
+  work_scope  String   @default("own")
+  /// Whose leads they can open: own | team | all. Admin and Accounts see all.
+  lead_scope  String   @default("own")
+  /// Notification kinds they turned off.
+  muted       String[] @default([])
+
+  staff   StaffUser  @relation("ProfileOf", fields: [staff_id], references: [id], onDelete: Cascade)
+  manager StaffUser? @relation("ProfileManager", fields: [manager_id], references: [id], onDelete: SetNull)
+
+  @@map("staff_profiles")
+}
+
+model Notification {
+  id           String    @id @default(cuid())
+  staff_id     String
+  dedupe       String
+  kind         String
+  title        String
+  body         String    @default("")
+  href         String
+  at           DateTime  @default(now()) @db.Timestamptz(6)
+  read_at      DateTime? @db.Timestamptz(6)
+  /// Set when the reason went away before it was read.
+  cancelled_at DateTime? @db.Timestamptz(6)
+
+  staff StaffUser @relation(fields: [staff_id], references: [id], onDelete: Cascade)
+
+  @@unique([staff_id, dedupe])
+  @@index([staff_id, at(sort: Desc)])
+  @@map("notifications")
+}
+
+/// A file someone handed over for a post. A file that arrives too late to count is held for a decision, never dropped.
+model ContentTake {
+  id       String   @id @default(cuid())
+  post_id  String
+  media_id String
+  /// raw | final
+  kind     String
+  /// used | held | declined
+  state    String
+  /// content_versions.number in force when it was handed over (script, caption, slot).
+  version  Int
+  note     String   @default("")
+  actor_id String
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post  ContentPost  @relation(fields: [post_id], references: [id], onDelete: Restrict)
+  media ContentMedia @relation(fields: [media_id], references: [id], onDelete: Restrict)
+  actor StaffUser    @relation(fields: [actor_id], references: [id], onDelete: Restrict)
+
+  @@unique([post_id, media_id, kind])
+  @@index([media_id])
+  @@map("content_takes")
+}
+
+/// A payment Razorpay confirmed that no order here explains.
+model PaymentCase {
+  id                  String    @id @default(cuid())
+  provider_payment_id String    @unique
+  provider_order_id   String    @default("")
+  amount_paise        Int
+  currency            String    @default("INR")
+  method              String    @default("")
+  payer_email         String    @default("")
+  payer_phone         String    @default("")
+  /// open | matched | refund_requested | refunded
+  state               String    @default("open")
+  owner_id            String?
+  /// workshop | invoice | other
+  matched_type        String    @default("")
+  matched_id          String    @default("")
+  note                String    @default("")
+  version             Int       @default(1)
+  at                  DateTime  @default(now()) @db.Timestamptz(6)
+  closed_at           DateTime? @db.Timestamptz(6)
+  closed_by_id        String?
+
+  owner     StaffUser? @relation("CaseOwner", fields: [owner_id], references: [id], onDelete: SetNull)
+  closed_by StaffUser? @relation("CaseClosedBy", fields: [closed_by_id], references: [id], onDelete: SetNull)
+
+  @@map("payment_cases")
 }

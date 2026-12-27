@@ -15,7 +15,7 @@ export default async function AdminDashboard() {
   if (!me) return null;
   const [counts, signals, next] = await Promise.all([
     workCounts(me),
-    attentionSignals(me.role),
+    attentionSignals(me),
     listWork(me, inboxFiltersSchema.parse({ view: "open" })),
   ]);
   const today = istDay();

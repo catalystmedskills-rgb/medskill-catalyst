@@ -1,4 +1,5 @@
 import { capture } from "@/src/modules/workshop/mail";
+import { openPaymentCase } from "@/src/modules/workspace/payments";
 import { NextResponse } from "next/server";
 import { db } from "@/src/lib/db";
 import { verifyWebhookSignature } from "@/src/lib/razorpay";
@@ -23,6 +24,8 @@ type RzpPaymentEntity = {
   method?: string;
   amount?: number;
   currency?: string;
+  email?: string;
+  contact?: string;
 };
 
 /**
@@ -130,7 +133,8 @@ export async function POST(req: Request) {
         if (await db.workshopBooking.findUnique({ where: { orderId: payment.order_id }, select: { id: true } })) {
           return NextResponse.json({ ok: false, retry: true }, { status: 500 });
         }
-        console.error("[rzp webhook] captured payment has no matching order here", payment.id, payment.order_id);
+        // Accounts finds out what it was for (src/modules/workspace/payments.ts).
+        await openPaymentCase(payment);
         await markProcessed();
         return NextResponse.json({ ok: true, unmatched: true });
       }

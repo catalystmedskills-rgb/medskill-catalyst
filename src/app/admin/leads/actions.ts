@@ -8,7 +8,7 @@ import { transitionSchema, noteSchema, assignSchema } from "@/src/modules/leads/
 import {
   transitionLead,
   addLeadActivity,
-  assignLead,
+  assignLeads,
   LeadServiceError,
 } from "@/src/modules/leads/service";
 
@@ -60,10 +60,30 @@ export async function assignLeadAction(formData: FormData): Promise<void> {
       leadId,
       staffId: formData.get("staffId") || null,
     });
-    await assignLead(staff, BigInt(input.leadId), input.staffId);
+    await assignLeads(staff, [BigInt(input.leadId)], input.staffId);
   } catch (err) {
     redirect(`/admin/leads/${leadId}?error=${encodeURIComponent(errorMessage(err))}`);
   }
-  revalidatePath(`/admin/leads/${leadId}`);
-  revalidatePath("/admin/leads");
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/leads`);
+}
+
+/** Several leads at once, from the list. */
+export async function assignSelectedAction(formData: FormData): Promise<void> {
+  const back = new URLSearchParams(String(formData.get("back") ?? ""));
+  back.delete("error");
+  back.delete("notice");
+  try {
+    const staff = await requireStaff(StaffRole.COUNSELOR);
+    const ids = formData.getAll("lead").map(String).filter((id) => /^\d{1,18}$/.test(id));
+    const to = String(formData.get("staffId") ?? "");
+    if (!ids.length) throw new LeadServiceError("Tick the leads to assign first");
+    if (!to) throw new LeadServiceError("Choose who gets them");
+    await assignLeads(staff, ids.map(BigInt), to === "none" ? null : to);
+    back.set("notice", `${ids.length} ${ids.length === 1 ? "lead" : "leads"} ${to === "none" ? "unassigned" : "assigned"}`);
+  } catch (err) {
+    back.set("error", errorMessage(err));
+  }
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/leads?${back}`);
 }

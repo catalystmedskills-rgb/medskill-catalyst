@@ -33,6 +33,8 @@ export const Permission = {
   ContentEdit: "content.edit",
   HiringView: "hiring.view",
   InvoicesView: "invoices.view",
+  /** Match payments nothing here explains, and ask for refunds. Confirming a refund also needs an admin. */
+  PaymentsManage: "payments.manage",
   WorkshopView: "workshop.view",
   AlumniView: "alumni.view",
   /** Create, change and complete follow-ups in the areas the role can open. */
@@ -67,7 +69,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, ReadonlySet<Permission>> = {
   // ISSUER is the PRD's "Issuer / Operations" role. ACCOUNTS carries the same
   // credential rights by decision (2026-09-25) and does NOT revoke by default.
   [StaffRole.ISSUER]: new Set(ISSUE),
-  [StaffRole.ACCOUNTS]: new Set([...ISSUE, ...CRM, Permission.InvoicesView]),
+  [StaffRole.ACCOUNTS]: new Set([...ISSUE, ...CRM, Permission.InvoicesView, Permission.PaymentsManage]),
   // Not named in the credential role model: least privilege → read-only there.
   [StaffRole.COUNSELOR]: new Set([...VIEW, ...CRM]),
   [StaffRole.VIEWER]: new Set(VIEW),

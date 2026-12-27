@@ -3,6 +3,8 @@ import { db } from "@/src/lib/db";
 import type { Prisma, StaffUser } from "@/src/generated/prisma/client";
 import { ActivityType, WorkArea } from "@/src/generated/prisma/enums";
 import { can, Permission } from "@/src/lib/permissions";
+import { accessOf } from "@/src/modules/content/access";
+import { leadWhere } from "@/src/modules/leads/scope";
 import { areasFor, moduleForArea } from "./modules";
 
 /**
@@ -66,9 +68,21 @@ function viewWhere(view: InboxView, actor: Actor, today: Date): Prisma.WorkItemW
   }
 }
 
-function inboxWhere(actor: Actor, f: Omit<InboxFilters, "page">, now: Date): Prisma.WorkItemWhereInput {
+/** Follow-ups this person may see: areas their role opens, leads in their scope, and for speakers only content that is theirs. */
+async function readable(actor: Actor): Promise<Prisma.WorkItemWhereInput> {
+  const [leads, access] = await Promise.all([leadWhere(actor), accessOf(actor)]);
+  return {
+    AND: [
+      { area: { in: areasFor(actor.role) } },
+      { OR: [{ lead_id: null }, { lead: leads }] },
+      ...(access.speakerId === null ? [] : [{ OR: [{ area: { not: WorkArea.CONTENT } }, { owner_id: actor.id }, { created_by_id: actor.id }] }]),
+    ],
+  };
+}
+
+async function inboxWhere(actor: Actor, f: Omit<InboxFilters, "page">, now: Date): Promise<Prisma.WorkItemWhereInput> {
   const and: Prisma.WorkItemWhereInput[] = [
-    { area: { in: areasFor(actor.role) } },
+    await readable(actor),
     viewWhere(f.view, actor, asDate(istDay(now))),
   ];
   if (f.area) and.push({ area: f.area });
@@ -92,7 +106,7 @@ const orderFor = (view: InboxView): Prisma.WorkItemOrderByWithRelationInput[] =>
   view === "completed" ? [{ completed_at: "desc" }, { id: "asc" }] : [{ due_on: "asc" }, { created_at: "asc" }, { id: "asc" }];
 
 export async function listWork(actor: Actor, f: InboxFilters, now = new Date()) {
-  const where = inboxWhere(actor, f, now);
+  const where = await inboxWhere(actor, f, now);
   const total = await db.workItem.count({ where });
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(f.page, pages);
@@ -104,7 +118,7 @@ export async function listWork(actor: Actor, f: InboxFilters, now = new Date()) 
 export async function exportWork(actor: Actor, f: InboxFilters, now = new Date()) {
   if (!can(actor.role, Permission.WorkExport)) throw new WorkError("Your role cannot export follow-ups");
   return db.workItem.findMany({
-    where: inboxWhere(actor, f, now),
+    where: await inboxWhere(actor, f, now),
     orderBy: orderFor(f.view),
     select: { id: true, area: true, title: true, next_step: true, due_on: true, completed_at: true, owner: { select: { name: true } } },
   });
@@ -112,20 +126,21 @@ export async function exportWork(actor: Actor, f: InboxFilters, now = new Date()
 
 export async function workCounts(actor: Actor, now = new Date()) {
   const today = asDate(istDay(now));
+  const allowed = await readable(actor);
   const n = (view: InboxView) =>
-    db.workItem.count({ where: { AND: [{ area: { in: areasFor(actor.role) } }, viewWhere(view, actor, today)] } });
+    db.workItem.count({ where: { AND: [allowed, viewWhere(view, actor, today)] } });
   const [overdue, dueToday, upcoming, unassigned] = await Promise.all([n("overdue"), n("today"), n("upcoming"), n("unassigned")]);
   return { overdue, today: dueToday, upcoming, unassigned };
 }
 
 export async function getWork(actor: Actor, id: string): Promise<WorkRow | null> {
-  return db.workItem.findFirst({ where: { id, area: { in: areasFor(actor.role) } }, include });
+  return db.workItem.findFirst({ where: { AND: [{ id }, await readable(actor)] }, include });
 }
 
 export async function leadWork(actor: Actor, leadId: bigint) {
   if (!areasFor(actor.role).includes(WorkArea.LEADS)) return [];
   return db.workItem.findMany({
-    where: { lead_id: leadId, area: WorkArea.LEADS },
+    where: { AND: [{ lead_id: leadId, area: WorkArea.LEADS }, await readable(actor)] },
     include,
     orderBy: [{ completed_at: { sort: "desc", nulls: "first" } }, { due_on: "asc" }],
     take: 20,
@@ -163,9 +178,10 @@ const auditRow = (actor: Actor, action: string, id: string, before: object | und
 export async function createWork(actor: Actor, input: WorkInput, leadId: bigint | null = null) {
   assertCanEdit(actor, input.area);
   if (leadId !== null && input.area !== WorkArea.LEADS) throw new WorkError("A lead follow-up must stay in Leads");
+  const inScope = await leadWhere(actor);
   return db.$transaction(async (tx) => {
     await assertOwner(tx, input.ownerId, input.area);
-    if (leadId !== null && !(await tx.lead.findUnique({ where: { id: leadId }, select: { id: true } }))) {
+    if (leadId !== null && !(await tx.lead.findFirst({ where: { AND: [{ id: leadId }, inScope] }, select: { id: true } }))) {
       throw new WorkError("Lead not found");
     }
     const item = await tx.workItem.create({
@@ -193,8 +209,9 @@ export async function createWork(actor: Actor, input: WorkInput, leadId: bigint 
 const STALE = "Someone else changed this follow-up. Reopen it to see the latest version, then try again.";
 
 export async function updateWork(actor: Actor, id: string, version: number, input: WorkInput) {
+  const allowed = await readable(actor);
   return db.$transaction(async (tx) => {
-    const before = await tx.workItem.findFirst({ where: { id, area: { in: areasFor(actor.role) } } });
+    const before = await tx.workItem.findFirst({ where: { AND: [{ id }, allowed] } });
     if (!before) throw new WorkError("Follow-up not found");
     assertCanEdit(actor, before.area);
     assertCanEdit(actor, input.area);
@@ -223,8 +240,9 @@ export async function updateWork(actor: Actor, id: string, version: number, inpu
 
 /** Completing twice (or reopening an open item) changes nothing and logs nothing. */
 export async function setWorkDone(actor: Actor, id: string, done: boolean) {
+  const allowed = await readable(actor);
   return db.$transaction(async (tx) => {
-    const before = await tx.workItem.findFirst({ where: { id, area: { in: areasFor(actor.role) } } });
+    const before = await tx.workItem.findFirst({ where: { AND: [{ id }, allowed] } });
     if (!before) throw new WorkError("Follow-up not found");
     assertCanEdit(actor, before.area);
     const { count } = await tx.workItem.updateMany({

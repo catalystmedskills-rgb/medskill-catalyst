@@ -25,6 +25,7 @@ export const listFiltersSchema = z.object({
   q: z.string().trim().max(200).optional(),
   status: leadStatusSchema.optional(),
   source: leadSourceSchema.optional(),
+  owner: z.string().max(60).optional(),
   page: z.coerce.number().int().min(1).default(1),
 });
 
