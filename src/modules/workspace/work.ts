@@ -26,7 +26,7 @@ export async function findWork(actor: Actor, id: string) {
 }
 export type WorkDetail = NonNullable<Awaited<ReturnType<typeof findWork>>>;
 
-export async function actOnWork(actor: Actor, raw: z.input<typeof move>) {
+export async function actOnWork(actor: Actor, raw: z.input<typeof move>, now = new Date()) {
   const o = move.parse(raw);
   const w = await findWork(actor, o.id);
   if (!w) throw new CredentialError("Task not found.", "NOT_FOUND");
@@ -34,7 +34,6 @@ export async function actOnWork(actor: Actor, raw: z.input<typeof move>) {
   if ((o.to === "blocked" || o.to === "waiting") && !o.reason) throw new CredentialError(o.to === "blocked" ? "Say what is stopping you." : "Say what you are waiting for.");
   if (o.to === "completed" && w.depends_on && !w.depends_on.completed_at) throw new CredentialError(`“${w.depends_on.title}” has to be finished first.`, "CONFLICT");
   const ends = o.to === "completed" || o.to === "cancelled";
-  const now = new Date();
   await db.$transaction(async (tx) => {
     const { count } = await tx.workItem.updateMany({
       where: { id: w.id, version: o.version },

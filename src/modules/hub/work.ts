@@ -74,7 +74,7 @@ async function readable(actor: Actor): Promise<Prisma.WorkItemWhereInput> {
   return {
     AND: [
       { area: { in: areasFor(actor.role) } },
-      { OR: [{ lead_id: null }, { lead: leads }] },
+      ...(Object.keys(leads).length ? [{ OR: [{ lead_id: null }, { lead: leads }] }] : []),
       ...(access.speakerId === null ? [] : [{ OR: [{ area: { not: WorkArea.CONTENT } }, { owner_id: actor.id }, { created_by_id: actor.id }] }]),
     ],
   };

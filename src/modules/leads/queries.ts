@@ -136,7 +136,7 @@ export async function salesSummary(actor: Actor) {
   const today = new Date(`${new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)}T00:00:00Z`);
   const [groups, late, staff] = await Promise.all([
     db.lead.groupBy({ by: ["assigned_to_id", "status"], where: mine, _count: { _all: true } }),
-    db.workItem.groupBy({ by: ["owner_id"], where: { completed_at: null, due_on: { lt: today }, lead: mine }, _count: { _all: true } }),
+    db.workItem.groupBy({ by: ["owner_id"], where: { completed_at: null, due_on: { lt: today }, lead_id: { not: null }, ...(Object.keys(mine).length ? { lead: mine } : {}) }, _count: { _all: true } }),
     db.staffUser.findMany({ select: { id: true, name: true } }),
   ]);
   return [...new Set(groups.map((g) => g.assigned_to_id))]

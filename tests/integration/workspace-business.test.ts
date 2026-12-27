@@ -135,7 +135,7 @@ describe("shared tasks", () => {
     await addComment(viewer, { id: w.id, text: "Here it is", link: "https://example.com/logo" });
     await expect(addComment(asha, { id: w.id, text: "hello" })).resolves.toBeDefined();
     await expect(actOnWork(asha, { id: w.id, version: 1, to: "completed" })).rejects.toThrow(/changed/);
-    await actOnWork(viewer, { id: w.id, version: 2, to: "completed" });
+    await actOnWork(viewer, { id: w.id, version: 2, to: "completed" }, NOW);
     expect((await listNotices(admin.id)).map((n) => n.kind)).toEqual(["update"]);
     expect((await myWork(viewer, NOW)).done.map((d) => d.title)).toEqual(["Banner"]);
   });
