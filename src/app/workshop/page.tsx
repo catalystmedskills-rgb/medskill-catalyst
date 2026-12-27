@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { whatsappReady } from "@/src/modules/workshop/whatsapp";
 import { Directory } from "@/src/modules/workshop/directory";
 import { mode } from "@/src/modules/workshop/event";
@@ -11,6 +12,12 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 export default function Workshop() {
+  // Not announced yet: the page stays a 404 until the workshop is switched on.
+  if (
+    process.env.WORKSHOP_PROTOTYPE !== "true" &&
+    process.env.FOUNDATION_ENABLED !== "true"
+  )
+    notFound();
   const state = process.env.WORKSHOP_PROTOTYPE === "true" ? "preview" : mode();
   return (
     <main className="foundation">
