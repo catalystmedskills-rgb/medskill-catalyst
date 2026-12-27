@@ -179,6 +179,33 @@ describe("masterclass payments", () => {
     expect(sent.length).toBe(before + 1);
   });
 
+  test("accepts payments that did not start here, but asks again for a workshop order while it is off", async () => {
+    const send = (orderId: string) => {
+      const raw = JSON.stringify({
+        event: "payment.captured",
+        payload: { payment: { entity: { id: `pay_${randomUUID().slice(0, 10)}`, order_id: orderId, status: "captured", amount: 250000, currency: "INR" } } },
+      });
+      return webhookRoute.POST(new Request("http://localhost/api/webhooks/razorpay", {
+        method: "POST",
+        headers: {
+          "x-razorpay-signature": createHmac("sha256", WEBHOOK_SECRET).update(raw).digest("hex"),
+          "x-razorpay-event-id": `evt_${randomUUID()}`,
+        },
+        body: raw,
+      }));
+    };
+    const foreign = await send(`order_link_${randomUUID().slice(0, 8)}`);
+    expect(foreign.status).toBe(200);
+    expect(await foreign.json()).toMatchObject({ unmatched: true });
+
+    const orderId = `order_ws_${randomUUID().slice(0, 8)}`;
+    const booking = await db.workshopBooking.create({
+      data: { event: "test-event", name: "Pay Tester", email: `ws-${randomUUID().slice(0, 8)}@example.test`, phone: "+919811100000", stage: "Student", amount: 250000, orderId, attribution: {}, whatsapp: false, followup: false, consentVersion: "test" },
+    });
+    expect((await send(orderId)).status).toBe(500);
+    await db.workshopBooking.delete({ where: { id: booking.id } });
+  });
+
   test("a failed payment can be retried with a new order", async () => {
     const reg = await service.registerForMasterclass(input(), PAID);
     const first = await service.createMasterclassOrder(reg.id);
