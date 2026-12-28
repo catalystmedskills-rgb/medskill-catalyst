@@ -317,6 +317,8 @@ describe("dates and results", () => {
   it("count bookings by link, and say nothing when there are none", async () => {
     const link = (c: string) => `https://www.medskillscatalyst.com/workshop?utm_campaign=foundations_jan27&utm_content=${c}`;
     const [a, b] = [await propose({ link: link("r01") }), await propose({ link: link("r02") })];
+    // Other test files leave bookings with queued messages, which block the delete.
+    await db.workshopMessage.deleteMany();
     await db.workshopBooking.deleteMany();
     const book = (n: number, paid: boolean) => db.workshopBooking.create({ data: { event: "e", name: "Test", email: `t${n}@test.test`, phone: `${n}`, stage: "Student", attribution: { utm_campaign: "foundations_jan27", utm_content: "R01" }, consentVersion: "t", amount: 1, paid: paid ? NOW : null } });
     await book(1, true); await book(2, false);
