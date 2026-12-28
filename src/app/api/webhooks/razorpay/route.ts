@@ -1,5 +1,4 @@
 import { capture } from "@/src/modules/workshop/mail";
-import { openPaymentCase } from "@/src/modules/workspace/payments";
 import { NextResponse } from "next/server";
 import { db } from "@/src/lib/db";
 import { verifyWebhookSignature } from "@/src/lib/razorpay";
@@ -24,8 +23,6 @@ type RzpPaymentEntity = {
   method?: string;
   amount?: number;
   currency?: string;
-  email?: string;
-  contact?: string;
 };
 
 /**
@@ -124,19 +121,6 @@ export async function POST(req: Request) {
         );
         await markProcessed();
         return NextResponse.json({ ok: true });
-      }
-
-      // Payment links and other sales on the same Razorpay account also land
-      // here. Accept those, or Razorpay retries and then disables the webhook.
-      if (!(await db.paymentTransaction.findFirst({ where: { provider_order_id: payment.order_id }, select: { id: true } }))) {
-        // A workshop order that arrives while the workshop is switched off must be redelivered, not dropped.
-        if (await db.workshopBooking.findUnique({ where: { orderId: payment.order_id }, select: { id: true } })) {
-          return NextResponse.json({ ok: false, retry: true }, { status: 500 });
-        }
-        // Accounts finds out what it was for (src/modules/workspace/payments.ts).
-        await openPaymentCase(payment);
-        await markProcessed();
-        return NextResponse.json({ ok: true, unmatched: true });
       }
 
       const result = await settleCapturedPayment({

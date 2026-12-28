@@ -15,15 +15,15 @@ const get = async (a: StaffUser, id: string) => (await planState(a)).items.find(
 const v = async (id: string) => ({ id, version: (await db.contentPost.findUniqueOrThrow({ where: { id } })).version });
 const inbox = () => db.workItem.findMany({ where: { completed_at: null }, orderBy: { created_at: "asc" } });
 
-let founder: StaffUser, manager: StaffUser, viewer: StaffUser, gagan: string, shilpi: string;
+let founder: StaffUser, manager: StaffUser, viewer: StaffUser, rohan: string, tara: string;
 beforeEach(async () => {
   await db.$executeRawUnsafe(`TRUNCATE content_posts, content_approvers, content_ideas, content_tasks, content_media, content_speakers, content_shoots, content_campaigns, content_members, content_rules, work_items CASCADE`);
   [founder, manager, viewer] = [await staff("ADMIN"), await staff("COUNSELOR"), await staff("VIEWER")];
   await cal(founder, { op: "approver.set", staff: founder.id, approved: true });
   await run(founder, { op: "campaign.save", id: "jan", name: "January", starts_on: "2027-01-01", ends_on: "2027-01-31", event_starts: "2027-01-23", event_ends: "2027-01-24", utm_campaign: "foundations_jan27" });
-  await run(founder, { op: "speaker.save", name: "Gagan Victor", staff_id: null, active: true });
-  await run(founder, { op: "speaker.save", name: "Shilpi Verma", staff_id: null, active: true });
-  [gagan, shilpi] = (await db.contentSpeaker.findMany({ orderBy: { name: "asc" } })).map((s) => s.id);
+  await run(founder, { op: "speaker.save", name: "Rohan Speaker", staff_id: null, active: true });
+  await run(founder, { op: "speaker.save", name: "Tara Speaker", staff_id: null, active: true });
+  [rohan, tara] = (await db.contentSpeaker.findMany({ orderBy: { name: "asc" } })).map((s) => s.id);
 });
 
 const file = async (type = "video/mp4") => {
@@ -41,7 +41,7 @@ const script = async (id: string) => {
   await run(manager, { op: "script.submit", ...(await v(id)) });
   await run(founder, { op: "script.decide", ...(await v(id)), decision: "approved" });
 };
-const shoot = (items: string[], speaker = gagan, starts_at = "2027-01-05T10:00", over: object = {}) => run(manager, { op: "shoot.save", speaker_id: speaker, starts_at, minutes: 60, items, ...over });
+const shoot = (items: string[], speaker = rohan, starts_at = "2027-01-05T10:00", over: object = {}) => run(manager, { op: "shoot.save", speaker_id: speaker, starts_at, minutes: 60, items, ...over });
 const recorded = async (id: string) => run(manager, { op: "record.done", ...(await v(id)), media: [await file()], link: "" });
 const save = async (a: StaffUser, id: string, changes: object) => run(a, { op: "item.save", ...(await v(id)), changes });
 const final = async (id: string, decision = "approved", note = "") => cal(founder, { op: "post.decide", ...(await v(id)), decision, note, content: contentKey(await get(founder, id)) });
@@ -113,9 +113,9 @@ describe("reel production", () => {
     await script(id);
     expect((await get(founder, id)).step).toBe("assign_speaker");
     await expect(save(manager, id, { media: [await file()] })).rejects.toThrow(/recording/);
-    await expect(shoot([id], gagan, "2027-01-10T20:00")).rejects.toThrow(/goes out before/);
+    await expect(shoot([id], rohan, "2027-01-10T20:00")).rejects.toThrow(/goes out before/);
     await shoot([id]);
-    expect(await get(founder, id)).toMatchObject({ step: "record", speakerId: gagan });
+    expect(await get(founder, id)).toMatchObject({ step: "record", speakerId: rohan });
     await expect(run(manager, { op: "final.send", ...(await v(id)) })).rejects.toThrow(/recording/i);
     await recorded(id);
     expect((await get(founder, id)).step).toBe("edit");
@@ -150,14 +150,14 @@ describe("reel production", () => {
   it("books several videos in one shoot for one speaker, and frees them when it is cancelled", async () => {
     const ids = [await propose(), await propose()];
     for (const id of ids) { await idea(id); await script(id); }
-    await save(manager, ids[1], { speaker_id: shilpi });
+    await save(manager, ids[1], { speaker_id: tara });
     await expect(shoot(ids)).rejects.toThrow(/another speaker/);
     await save(manager, ids[1], { speaker_id: null });
     await shoot(ids);
     const [s] = (await planState(founder)).shoots;
     expect((await planState(founder)).items.filter((p) => p.shootId === s.id)).toHaveLength(2);
     await expect(save(manager, ids[0], { date: "2027-01-04" })).rejects.toThrow(/before the shoot/);
-    await expect(save(manager, ids[0], { speaker_id: shilpi })).rejects.toThrow(/out of the shoot/);
+    await expect(save(manager, ids[0], { speaker_id: tara })).rejects.toThrow(/out of the shoot/);
     await run(manager, { op: "shoot.cancel", id: s.id, version: s.version });
     expect((await get(founder, ids[0])).step).toBe("book_shoot");
   });
@@ -237,8 +237,8 @@ describe("access", () => {
   });
 
   it("lets a linked speaker record without any other setup, and keeps the whole plan open to founders who also speak", async () => {
-    const [mine] = [await propose({ speaker_id: gagan }), await propose({ speaker_id: shilpi })];
-    await run(founder, { op: "speaker.save", id: gagan, name: "Gagan Victor", staff_id: viewer.id, active: true });
+    const [mine] = [await propose({ speaker_id: rohan }), await propose({ speaker_id: tara })];
+    await run(founder, { op: "speaker.save", id: rohan, name: "Rohan Speaker", staff_id: viewer.id, active: true });
     expect((await planState(viewer)).items.map((p) => p.id)).toEqual([mine]);
     await idea(mine);
     await script(mine);
@@ -250,11 +250,11 @@ describe("access", () => {
   });
 
   it("shows a speaker only their own videos, in both screens", async () => {
-    const [mine, other] = [await propose({ speaker_id: gagan }), await propose({ speaker_id: shilpi })];
+    const [mine, other] = [await propose({ speaker_id: rohan }), await propose({ speaker_id: tara })];
     await run(founder, { op: "idea.decide", items: [await v(mine), await v(other)], decision: "approved" });
     await run(founder, { op: "member.set", staff_id: viewer.id, role: "speaker" });
     expect((await planState(viewer)).items).toHaveLength(0);
-    await run(founder, { op: "speaker.save", id: gagan, name: "Gagan Victor", staff_id: viewer.id, active: true });
+    await run(founder, { op: "speaker.save", id: rohan, name: "Rohan Speaker", staff_id: viewer.id, active: true });
     expect((await planState(viewer)).items.map((p) => p.id)).toEqual([mine]);
     expect((await contentState(viewer)).posts.map((p) => p.id)).toEqual([mine]);
     await expect(cal(viewer, { op: "comment.add", post: other, text: "hi" })).rejects.toThrow(/not found/);

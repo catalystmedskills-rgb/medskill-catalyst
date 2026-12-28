@@ -21,15 +21,15 @@ const v = async (id: string) => ({ id, version: (await db.contentPost.findUnique
 async function main() {
   if (await db.staffUser.count({ where: { clerk_user_id: { startsWith: "seed-" } } })) return console.log("Already seeded.");
   const person = (name: string, role: StaffRole) => db.staffUser.create({ data: { name, role, email: `${name.toLowerCase().replace(/\W+/g, ".")}@example.test`, clerk_user_id: `seed-${randomUUID()}` } });
-  const owner = await person("Asha Owner", "ADMIN"), gagan = await person("Gagan Victor", "VIEWER"), shilpi = await person("Shilpi Verma", "VIEWER"), mira = await person("Mira Content", "COUNSELOR"), dev = await person("Dev Editor", "VIEWER"), ravi = await person("Ravi Sales", "COUNSELOR"), neha = await person("Neha Sales Lead", "COUNSELOR"), kabir = await person("Kabir Accounts", "ACCOUNTS");
+  const owner = await person("Asha Owner", "ADMIN"), rohan = await person("Rohan Speaker", "VIEWER"), tara = await person("Tara Speaker", "VIEWER"), mira = await person("Mira Content", "COUNSELOR"), dev = await person("Dev Editor", "VIEWER"), ravi = await person("Ravi Sales", "COUNSELOR"), neha = await person("Neha Sales Lead", "COUNSELOR"), kabir = await person("Kabir Accounts", "ACCOUNTS");
   const profile = (s: { id: string }, department: string, designation: string, managerId: string | null, workScope: "own" | "team" | "org" = "own", leadScope: "own" | "team" = "own") => saveProfile(owner, { staffId: s.id, department, designation, managerId, workScope, leadScope });
-  await profile(gagan, "Founders", "Co-founder and speaker", null); await profile(shilpi, "Founders", "Co-founder and speaker", null);
+  await profile(rohan, "Founders", "Co-founder and speaker", null); await profile(tara, "Founders", "Co-founder and speaker", null);
   await profile(mira, "Marketing", "Content manager", owner.id, "team"); await profile(dev, "Creative", "Video editor", mira.id);
   await profile(neha, "Sales", "Sales manager", owner.id, "team", "team"); await profile(ravi, "Sales", "Sales executive", neha.id); await profile(kabir, "Finance", "Accountant", owner.id);
 
-  for (const s of [gagan, shilpi]) await runPlanOperation(owner, { op: "speaker.save", name: s.name, staff_id: s.id, active: true });
+  for (const s of [rohan, tara]) await runPlanOperation(owner, { op: "speaker.save", name: s.name, staff_id: s.id, active: true });
   await runPlanOperation(owner, { op: "member.set", staff_id: dev.id, role: "editor" });
-  for (const s of [owner, gagan]) await runContentOperation(owner, { op: "approver.set", staff: s.id, approved: true });
+  for (const s of [owner, rohan]) await runContentOperation(owner, { op: "approver.set", staff: s.id, approved: true });
   await runPlanOperation(owner, { op: "campaign.save", id: "jan-test", name: "January workshop (test)", starts_on: day(-5), ends_on: day(20), event_starts: day(12), event_ends: day(13) });
   const sp = Object.fromEntries((await db.contentSpeaker.findMany()).map((s) => [s.staff_id!, s.id]));
 
@@ -42,13 +42,13 @@ async function main() {
   const approve = async (id: string) => runPlanOperation(owner, { op: "idea.decide", items: [await v(id)], decision: "approved" });
   const scripted = async (id: string) => { await approve(id); await runPlanOperation(mira, { op: "script.submit", ...(await v(id)) }); await runPlanOperation(owner, { op: "script.decide", ...(await v(id)), decision: "approved" }); };
 
-  const g = [await make("The hospital job nobody told you about", gagan.id, 3), await make("What a clinical specialist does by 9 am", gagan.id, 5), await make("Three questions MedTech interviews always ask", gagan.id, 8, "YouTube", "Short")];
-  const s = [await make("Biotech graduate? Read this before your MBA", shilpi.id, 4), await make("How I would start again in 2027", shilpi.id, 9, "LinkedIn", "Video")];
+  const g = [await make("The hospital job nobody told you about", rohan.id, 3), await make("What a clinical specialist does by 9 am", rohan.id, 5), await make("Three questions MedTech interviews always ask", rohan.id, 8, "YouTube", "Short")];
+  const s = [await make("Biotech graduate? Read this before your MBA", tara.id, 4), await make("How I would start again in 2027", tara.id, 9, "LinkedIn", "Video")];
   for (const id of [...g, ...s]) await scripted(id);
-  await runPlanOperation(mira, { op: "shoot.save", speaker_id: sp[gagan.id], starts_at: `${day(1)}T10:00`, minutes: 60, location: "Office studio", props: "catheter model, navy shirt", items: g.slice(0, 2) });
-  const review = await make("Cath lab tour in 40 seconds", shilpi.id, 6);
+  await runPlanOperation(mira, { op: "shoot.save", speaker_id: sp[rohan.id], starts_at: `${day(1)}T10:00`, minutes: 60, location: "Office studio", props: "catheter model, navy shirt", items: g.slice(0, 2) });
+  const review = await make("Cath lab tour in 40 seconds", tara.id, 6);
   await approve(review); await runPlanOperation(mira, { op: "script.submit", ...(await v(review)) });
-  for (let i = 1; i <= 4; i++) await make(`Proposed idea ${i}`, gagan.id, 10 + i);
+  for (let i = 1; i <= 4; i++) await make(`Proposed idea ${i}`, rohan.id, 10 + i);
 
   await createWork(mira, { area: "CONTENT", title: "Workshop banner for LinkedIn", nextStep: "Design it and share the link", dueOn: day(0), ownerId: dev.id, notes: "Use the navy background." });
   await createWork(owner, { area: "CONTENT", title: "Send the January numbers", nextStep: "Put them in one page", dueOn: day(-3), ownerId: mira.id, notes: null });
