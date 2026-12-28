@@ -1,4 +1,4 @@
-import { capture } from "@/src/modules/workshop/mail";
+import { capture, recordRefund } from "@/src/modules/workshop/mail";
 import { NextResponse } from "next/server";
 import { db } from "@/src/lib/db";
 import { verifyWebhookSignature } from "@/src/lib/razorpay";
@@ -6,6 +6,7 @@ import { settleCapturedPayment, markPaymentFailed } from "@/src/modules/enroll/s
 import {
   deliverConfirmation,
   markMasterclassPaymentFailed,
+  settleEarlierMasterclassOrder,
   settleMasterclassPayment,
 } from "@/src/modules/masterclass/service";
 
@@ -23,6 +24,7 @@ type RzpPaymentEntity = {
   method?: string;
   amount?: number;
   currency?: string;
+  captured?: boolean;
 };
 
 /**
@@ -56,7 +58,7 @@ export async function POST(req: Request) {
     payload?: {
       payment?: { entity?: RzpPaymentEntity };
       refund?: { entity?: {payment_id?: string} };
-      order?: { entity?: { id?: string } };
+      order?: { entity?: { id?: string; notes?: unknown } };
     };
   };
   try {
@@ -101,9 +103,7 @@ export async function POST(req: Request) {
   try {
     const payment = event.payload?.payment?.entity;
     const refundId = event.payload?.refund?.entity?.payment_id;
-    if (process.env.FOUNDATION_ENABLED === "true" && type === "refund.processed" && refundId) {
-      await db.workshopBooking.updateMany({where:{paymentId:refundId},data:{refunded:new Date()}});
-    }
+    if (type === "refund.processed" && refundId) await recordRefund(refundId, payment);
 
     if ((type === "payment.captured" || type === "order.paid") && payment?.order_id && payment.id) {
       if (process.env.FOUNDATION_ENABLED === "true" && await capture(payment)) {
@@ -112,7 +112,9 @@ export async function POST(req: Request) {
       }
       // Masterclass orders are settled by their own module; everything else is
       // an enrollment payment and continues below unchanged.
-      const masterclass = await settleMasterclassPayment({ orderId: payment.order_id, paymentId: payment.id });
+      const masterclass =
+        (await settleMasterclassPayment({ orderId: payment.order_id, paymentId: payment.id })) ??
+        (type === "order.paid" ? await settleEarlierMasterclassOrder(event.payload?.order?.entity, payment) : null);
       if (masterclass) {
         // The payment is recorded. If the email fails here the retry sweep and
         // cron resend it, so the webhook itself does not need redelivery.
@@ -126,11 +128,17 @@ export async function POST(req: Request) {
       // Payment links and other sales on the same Razorpay account also land
       // here. Accept those, or Razorpay retries and then disables the webhook.
       if (!(await db.paymentTransaction.findFirst({ where: { provider_order_id: payment.order_id }, select: { id: true } }))) {
-        // A workshop order that arrives while the workshop is switched off must be redelivered, not dropped.
-        if (await db.workshopBooking.findUnique({ where: { orderId: payment.order_id }, select: { id: true } })) {
+        const workshop = await db.workshopBooking.findUnique({ where: { orderId: payment.order_id }, select: { paid: true } });
+        // A workshop payment not yet recorded because the workshop is switched off must be redelivered, not dropped.
+        if (workshop && !workshop.paid) {
           return NextResponse.json({ ok: false, retry: true }, { status: 500 });
         }
-        console.error("[rzp webhook] captured payment has no matching order here", payment.id, payment.order_id);
+        if (workshop) {
+          await markProcessed();
+          return NextResponse.json({ ok: true });
+        }
+        // An earlier masterclass order logs this too; its order.paid event then matches it.
+        console.error("[rzp webhook] captured payment has no matching order here", type, payment.id, payment.order_id);
         await markProcessed();
         return NextResponse.json({ ok: true, unmatched: true });
       }

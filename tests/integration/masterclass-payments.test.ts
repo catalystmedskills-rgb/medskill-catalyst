@@ -49,6 +49,7 @@ const verifyRoute = await import("@/src/app/api/masterclass/verify/route");
 const webhookRoute = await import("@/src/app/api/webhooks/razorpay/route");
 
 const PAID = { phase: "paid" as const, amountPaise: 99_900, freeUntil: new Date("2026-10-22T18:29:00Z"), holdEndsAt: null };
+const PAID_EVENT = (await import("@/src/modules/masterclass/event")).MASTERCLASS_EVENT.key;
 const FREE = { phase: "free" as const, amountPaise: 0, freeUntil: null, holdEndsAt: null };
 
 let phoneSeq = 0;
@@ -215,6 +216,73 @@ describe("masterclass payments", () => {
     const row = await db.masterclassRegistration.findUniqueOrThrow({ where: { id: reg.id } });
     expect(row.payment_status).toBe("PENDING");
     expect(row.razorpay_order_id).toBe(retry.orderId);
+  });
+
+  describe("a payment on an earlier order, after checkout was restarted", () => {
+    const hook = (type: string, payload: unknown, id = `evt_${randomUUID()}`) => {
+      const raw = JSON.stringify({ event: type, payload });
+      return webhookRoute.POST(new Request("http://localhost/api/webhooks/razorpay", {
+        method: "POST",
+        headers: {
+          "x-razorpay-signature": createHmac("sha256", WEBHOOK_SECRET).update(raw).digest("hex"),
+          "x-razorpay-event-id": id,
+        },
+        body: raw,
+      }));
+    };
+    const newPayment = () => `pay_${randomUUID().slice(0, 10)}`;
+    const paidOrder = (regId: string, orderId: string, paymentId: string, change: { amount?: number; event?: string; kind?: string } = {}) => {
+      const amount = change.amount ?? 99_900;
+      return {
+        payment: { entity: { id: paymentId, order_id: orderId, status: "captured", amount, currency: "INR" } },
+        order: { entity: { id: orderId, amount, notes: { kind: change.kind ?? "masterclass", registration_id: regId, event: change.event ?? PAID_EVENT } } },
+      };
+    };
+    const restarted = async () => {
+      const reg = await service.registerForMasterclass(input(), PAID);
+      const first = await service.createMasterclassOrder(reg.id);
+      const second = await service.createMasterclassOrder(reg.id);
+      return { id: reg.id, first: first.orderId, second: second.orderId };
+    };
+    const row = (id: string) => db.masterclassRegistration.findUniqueOrThrow({ where: { id } });
+
+    test("is matched through the order's own notes, once, and emails once", async () => {
+      const { id, first } = await restarted();
+      const paymentId = newPayment();
+      const payload = paidOrder(id, first, paymentId);
+      const before = sent.length;
+      // payment.captured has no order notes, so it cannot be matched on its own.
+      expect((await hook("payment.captured", { payment: payload.payment })).status).toBe(200);
+      expect((await row(id)).payment_status).toBe("PENDING");
+      expect((await hook("order.paid", payload)).status).toBe(200);
+      expect((await hook("order.paid", payload)).status).toBe(200);
+      expect((await hook("payment.captured", { payment: payload.payment })).status).toBe(200);
+      expect(await row(id)).toMatchObject({ payment_status: "PAID", razorpay_payment_id: paymentId, razorpay_order_id: first, email_status: "SENT" });
+      expect(sent.length).toBe(before + 1);
+    });
+
+    test("a second payment never replaces the first and is reported", async () => {
+      const { id, first, second } = await restarted();
+      const kept = newPayment(), extra = newPayment();
+      await hook("order.paid", paidOrder(id, second, kept));
+      const before = sent.length;
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect((await hook("order.paid", paidOrder(id, first, extra))).status).toBe(200);
+      expect(log.mock.calls.flat().join(" ")).toMatch(new RegExp(`second payment.*${extra}`));
+      log.mockRestore();
+      expect(await row(id)).toMatchObject({ payment_status: "PAID", razorpay_payment_id: kept, razorpay_order_id: second });
+      expect(sent.length).toBe(before);
+    });
+
+    test("is not matched on a wrong amount, another event, another kind, or notes on the payment", async () => {
+      const { id, first } = await restarted();
+      await hook("order.paid", paidOrder(id, first, newPayment(), { amount: 100 }));
+      await hook("order.paid", paidOrder(id, first, newPayment(), { event: "another-event" }));
+      await hook("order.paid", paidOrder(id, first, newPayment(), { kind: "other" }));
+      const real = paidOrder(id, first, newPayment());
+      await hook("order.paid", { payment: { entity: { ...real.payment.entity, notes: real.order.entity.notes } }, order: { entity: { ...real.order.entity, notes: [] } } });
+      expect(await row(id)).toMatchObject({ payment_status: "PENDING", razorpay_payment_id: null });
+    });
   });
 
   test("orders that aren't masterclass orders are left to the enrollment handler", async () => {

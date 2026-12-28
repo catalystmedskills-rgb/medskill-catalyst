@@ -209,6 +209,37 @@ export async function settleMasterclassPayment(input: {
   return { id: reg.id, newlyPaid: res.count === 1 };
 }
 
+/**
+ * Restarting checkout links a new order to the registration, so a payment on an
+ * earlier order no longer matches by order id. The order's own notes still say
+ * whose it is: createMasterclassOrder wrote them, and only `order.paid` carries
+ * them. Never use the payment's notes here; those come from the browser.
+ */
+export async function settleEarlierMasterclassOrder(
+  order: { id?: string; notes?: unknown } | undefined,
+  payment: { id: string; order_id: string; status: string; amount?: number; currency?: string },
+): Promise<{ id: string; newlyPaid: boolean } | null> {
+  const notes = (order?.notes ?? {}) as Record<string, unknown>;
+  if (order?.id !== payment.order_id || notes.kind !== "masterclass" || notes.event !== EVENT_KEY) return null;
+  if (typeof notes.registration_id !== "string" || payment.status !== "captured" || payment.currency !== "INR") return null;
+  const reg = await db.masterclassRegistration.findFirst({
+    where: { id: notes.registration_id, event_key: EVENT_KEY, amount_paise: payment.amount ?? -1 },
+    select: { id: true },
+  });
+  if (!reg) return null;
+  const res = await db.masterclassRegistration.updateMany({
+    where: { id: reg.id, payment_status: { in: [MasterclassPaymentStatus.PENDING, MasterclassPaymentStatus.FAILED] } },
+    data: {
+      payment_status: MasterclassPaymentStatus.PAID,
+      razorpay_order_id: payment.order_id,
+      razorpay_payment_id: payment.id,
+      paid_at: new Date(),
+    },
+  });
+  if (!res.count) console.error("[masterclass] second payment for a registration that is already settled", reg.id, payment.id);
+  return { id: reg.id, newlyPaid: res.count === 1 };
+}
+
 /** A failed attempt; the student can retry, so this never blocks a later capture. */
 export async function markMasterclassPaymentFailed(orderId: string): Promise<boolean> {
   const res = await db.masterclassRegistration.updateMany({

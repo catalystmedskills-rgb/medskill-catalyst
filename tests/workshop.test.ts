@@ -1,11 +1,11 @@
-import { it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { createHmac } from "node:crypto";
 import { existsSync } from "node:fs";
 import { db } from "@/src/lib/db";
 import { POST as status } from "@/src/app/api/workshop/status/route";
 import { POST as order } from "@/src/app/api/workshop/order/route";
 import { POST as hook } from "@/src/app/api/webhooks/razorpay/route";
-import { CONSENT, mode, pageState, START } from "@/src/modules/workshop/event";
+import { CONSENT, EVENT, mode, pageState, START } from "@/src/modules/workshop/event";
 import { deliver, schedule } from "@/src/modules/workshop/mail";
 
 afterEach(() => {
@@ -622,3 +622,125 @@ it("drains a cohort across the 30-message boundary without duplicate or expired 
     await db.workshopBooking.deleteMany({where:{id:{in:ids}}});
   }
 },45000);
+
+describe("refunds do not depend on the workshop switch", () => {
+  const people = ["9000000001", "9000000002", "9000000003", "9000000004", "9000000005", "9000000006", "9000000007"];
+  afterEach(async () => {
+    await db.workshopMessage.deleteMany({ where: { booking: { phone: { in: people } } } });
+    await db.workshopBooking.deleteMany({ where: { phone: { in: people } } });
+  });
+  const setup = (on: boolean) => {
+    vi.spyOn(Date, "now").mockReturnValue(START - 10 * 86400000);
+    for (const [k, v] of Object.entries({
+      FOUNDATION_ENABLED: on ? "true" : "",
+      FOUNDATION_DAY1_URL: "https://zoom.us/j/12345678",
+      FOUNDATION_DAY2_URL: "https://zoom.us/j/87654321",
+      RAZORPAY_KEY_ID: "rzp_test_sample",
+      RAZORPAY_KEY_SECRET: "local",
+      RAZORPAY_WEBHOOK_SECRET: "local",
+      RESEND_API_KEY: "local",
+    }))
+      vi.stubEnv(k, v);
+    const mails: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!url.endsWith("/emails")) throw Error("No external requests");
+      mails.push(url);
+      return Response.json({ id: "resend" });
+    });
+    return mails;
+  };
+  const booking = (n: number, data: { paid?: Date; paymentId?: string } = {}) =>
+    db.workshopBooking.create({
+      data: {
+        event: EVENT, name: "Sample Learner", email: `refund${n}@example.org`, phone: people[n - 1],
+        stage: "Student", attribution: {}, consentVersion: CONSENT, amount: 250000, orderId: `order_refund${n}`, ...data,
+      },
+    });
+  const send = (event: string, n: number, change: object = {}, { id = `evt_${crypto.randomUUID()}`, sign = (body: string): string | null => createHmac("sha256", "local").update(body).digest("hex") } = {}) => {
+    const payment = { id: `pay_refund${n}`, order_id: `order_refund${n}`, amount: 250000, currency: "INR", status: "captured", captured: true, ...change };
+    const body = JSON.stringify({
+      event,
+      payload: { payment: { entity: payment }, ...(event === "refund.processed" && { refund: { entity: { payment_id: payment.id } } }) },
+    });
+    return hook(new Request("https://local.test", {
+      method: "POST",
+      body,
+      headers: { ...(sign(body) !== null && { "x-razorpay-signature": sign(body)! }), "x-razorpay-event-id": id },
+    }));
+  };
+  const row = (id: string) => db.workshopBooking.findUniqueOrThrow({ where: { id }, include: { messages: true } });
+
+  it("records a refund while the workshop is off", async () => {
+    setup(false);
+    const { id } = await booking(1, { paid: new Date(), paymentId: "pay_refund1" });
+    expect((await send("refund.processed", 1)).status).toBe(200);
+    expect((await row(id)).refunded).not.toBeNull();
+    // A late repeat of the capture is already dealt with, so Razorpay can stop sending it.
+    expect((await send("payment.captured", 1)).status).toBe(200);
+  });
+  it("a refund that arrives before the capture is recorded stops the later confirmation", async () => {
+    const off = setup(false);
+    const { id } = await booking(2);
+    expect((await send("payment.captured", 2)).status).toBe(500);
+    expect((await send("refund.processed", 2)).status).toBe(200);
+    expect(await row(id)).toMatchObject({ paymentId: "pay_refund2", refunded: expect.any(Date), messages: [] });
+    vi.unstubAllGlobals();
+    const on = setup(true);
+    expect((await send("payment.captured", 2)).status).toBe(200);
+    expect((await row(id)).messages).toEqual([]);
+    expect([...off, ...on]).toEqual([]);
+  });
+  it("an automatic refund of an uncaptured attempt leaves the booking payable", async () => {
+    const mails = setup(true);
+    const { id } = await booking(3);
+    expect((await send("refund.processed", 3, { id: "pay_attempt", status: "refunded", captured: false })).status).toBe(200);
+    expect(await row(id)).toMatchObject({ paid: null, refunded: null, paymentId: null });
+    expect((await send("payment.captured", 3)).status).toBe(200);
+    expect(await row(id)).toMatchObject({ paid: expect.any(Date), refunded: null });
+    expect(mails.length).toBe(1);
+  });
+  it("a refund of a different payment does not touch a paid booking", async () => {
+    setup(true);
+    const { id } = await booking(4, { paid: new Date(), paymentId: "pay_refund4" });
+    expect((await send("refund.processed", 4, { id: "pay_other" })).status).toBe(200);
+    expect((await row(id)).refunded).toBeNull();
+  });
+  it("ignores a refund that is unsigned, signed with another secret, or altered after signing", async () => {
+    setup(true);
+    const { id } = await booking(5, { paid: new Date(), paymentId: "pay_refund5" });
+    const hmac = (secret: string, body: string) => createHmac("sha256", secret).update(body).digest("hex");
+    const event = `evt_${crypto.randomUUID()}`;
+    for (const sign of [() => null, () => "", (b: string) => hmac("other", b), (b: string) => hmac("local", b + " ")])
+      expect((await send("refund.processed", 5, {}, { id: event, sign })).status).toBe(400);
+    expect((await row(id)).refunded).toBeNull();
+    // A rejected request must not use up the event id of the real one.
+    expect(await db.webhookEvent.count({ where: { event_id: event } })).toBe(0);
+    vi.stubEnv("RAZORPAY_WEBHOOK_SECRET", "");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await send("refund.processed", 5)).status).toBe(500);
+  });
+  it("records repeated and partial refunds once, keeping the first date", async () => {
+    setup(true);
+    const { id } = await booking(6, { paid: new Date(), paymentId: "pay_refund6" });
+    const event = `evt_${crypto.randomUUID()}`;
+    // Today any processed refund, even a partial one, marks the booking refunded.
+    const partial = { amount_refunded: 50000, refund_status: "partial" };
+    expect((await send("refund.processed", 6, partial, { id: event })).status).toBe(200);
+    const first = new Date("2027-01-01T00:00:00Z");
+    await db.workshopBooking.update({ where: { id }, data: { refunded: first } });
+    expect(await (await send("refund.processed", 6, partial, { id: event })).json()).toMatchObject({ deduped: true });
+    expect((await send("refund.processed", 6, { amount_refunded: 250000 })).status).toBe(200);
+    expect((await row(id)).refunded).toEqual(first);
+  });
+  it("never loses a refund that races the capture", async () => {
+    setup(true);
+    for (let i = 0; i < 10; i++) {
+      const { id } = await booking(7);
+      const replies = await Promise.all([send("payment.captured", 7), send("refund.processed", 7), send("order.paid", 7)]);
+      expect(replies.map((r) => r.status)).toEqual([200, 200, 200]);
+      expect((await row(id)).refunded).not.toBeNull();
+      await db.workshopMessage.deleteMany({ where: { bookingId: id } });
+      await db.workshopBooking.delete({ where: { id } });
+    }
+  });
+});

@@ -73,6 +73,31 @@ export async function capture(p: {
   await deliver(b.id);
   return true;
 }
+/**
+ * Record a processed refund. This is bookkeeping, so it runs even while the
+ * workshop is switched off.
+ */
+export async function recordRefund(
+  paymentId: string,
+  payment?: { id: string; order_id: string; captured?: boolean },
+) {
+  const refunded = new Date();
+  // The refund can arrive before we have recorded the capture. Record both, so
+  // the late capture can't confirm the place. Razorpay also refunds attempts it
+  // never captured; those must leave the booking payable.
+  if (payment?.captured === true && payment.id === paymentId && payment.order_id) {
+    const early = await db.workshopBooking.updateMany({
+      where: { orderId: payment.order_id, paid: null },
+      data: { paymentId, paid: refunded, refunded },
+    });
+    if (early.count) return;
+  }
+  // Checked second: a capture recorded a moment ago is found here by its payment.
+  await db.workshopBooking.updateMany({
+    where: { paymentId, refunded: null },
+    data: { refunded },
+  });
+}
 export async function deliver(bookingId?: string) {
   const urls = meetings();
   if (!urls) throw Error("Meeting links missing");
