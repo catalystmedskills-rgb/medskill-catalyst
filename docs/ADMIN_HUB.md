@@ -41,9 +41,17 @@ The content calendar is built and tested locally. It is **not live**: its tables
 
 Rollback: promote the previous Vercel deployment. The tables can stay; nothing else uses them.
 
+## Content planning and production
+
+Built and tested locally, **not live**. `/admin/content/plan` holds planning, shoots, production, automations, results and setup; the calendar shows only approved ideas.
+
+- `content_posts` holds one row per item from idea to published. `src/modules/content/plan-rules.ts` works out the step from facts, `plan.ts` holds every action, `access.ts` the content roles.
+- Migration `20261229000000_content_operations` goes after the calendar's, before the deploy. It only adds, and can be repeated.
+- `scripts/import-content-campaign.ts <plan.json> <owner email>` adds a campaign as proposals. Keep the plan file out of this repository.
+- Twelve rules add follow-ups to the work inbox. `/api/cron/content` runs daily and needs `CRON_SECRET`.
+
 ## Not built yet
 
 - **Publishing to Buffer from the admin.** Needs a Buffer API key stored as a server-side variable in Vercel.
-- **Automations.** All four prototype rules act on content posts, so they follow once the calendar is live.
 - **Stage boards for Hiring, Workshop and Masterclass.** The prototype's stages are examples and differ from the real ones. The existing pages are kept.
 - Invoices still open the older billing page.

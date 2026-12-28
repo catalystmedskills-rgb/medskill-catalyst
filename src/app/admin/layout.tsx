@@ -7,6 +7,9 @@ import { logoutAction } from "./auth-actions";
 import { AdminLogin } from "./login-form";
 import { DevLogin } from "./dev-login";
 import { ClerkAccountMenu, NotAuthorized } from "./clerk-ui";
+import { accessOf } from "@/src/modules/content/access";
+import { workScope } from "@/src/modules/workspace/people";
+import { freshUnread } from "@/src/modules/workspace/session";
 import { modulesFor } from "@/src/modules/hub/modules";
 import { ICONS } from "./hub-icon";
 import { HubShell, type NavGroup } from "./hub-nav";
@@ -38,11 +41,18 @@ async function AdminShell({ children, mode }: { children: ReactNode; mode: "pass
   const staff = gate.staff;
 
   const brand = { fg: "#00589E", bg: "#E8F2FB" };
+  const [scope, access, unread] = await Promise.all([workScope(staff), accessOf(staff), freshUnread(staff)]);
+  const speaks = access.speakerId || access.rights.has("raw") || access.rights.has("plan");
   const groups: NavGroup[] = [
     {
       items: [
-        { name: "Dashboard", href: "/admin", icon: ICONS.dashboard, tone: brand },
+        { name: "My work", href: "/admin", icon: ICONS.check, tone: brand, tab: true },
+        ...(speaks ? [{ name: "Recordings", href: "/admin/recordings", icon: ICONS.camera, tone: brand, tab: true }] : []),
+        ...(scope.level === "own" ? [] : [{ name: "My team", href: "/admin/team", icon: ICONS.people, tone: brand, tab: true }]),
+        ...(can(staff.role, Permission.PaymentsManage) ? [{ name: "Payments", href: "/admin/finance", icon: ICONS.rupee, tone: brand, tab: !speaks }] : []),
+        { name: "Notifications", href: "/admin/notifications", icon: ICONS.bell, tone: brand, badge: unread, tab: true },
         { name: "Work inbox", href: "/admin/work", icon: ICONS.inbox, tone: brand },
+        { name: "Business", href: "/admin/business", icon: ICONS.business, tone: brand },
       ],
     },
     {

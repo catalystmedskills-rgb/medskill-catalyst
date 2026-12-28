@@ -6,10 +6,12 @@ import { AuthError, requirePermission } from "@/src/lib/auth";
 import { Permission } from "@/src/lib/permissions";
 import { StaffRole } from "@/src/generated/prisma/enums";
 import { addStaff, StaffError, updateStaff } from "@/src/modules/staff/service";
+import { CredentialError } from "@/src/modules/credentials/errors";
+import { saveProfile } from "@/src/modules/workspace/people";
 import { ZodError } from "zod";
 
 function message(err: unknown) {
-  if (err instanceof StaffError || err instanceof AuthError) return err.message;
+  if (err instanceof StaffError || err instanceof CredentialError || err instanceof AuthError) return err.message;
   if (err instanceof ZodError) return "Check the name, email and role.";
   console.error("[staff action]", err);
   return "Something went wrong";
@@ -27,6 +29,19 @@ export async function addStaffAction(formData: FormData) {
   }
   revalidatePath("/admin/staff");
   redirect("/admin/staff?ok=added");
+}
+
+/** Where someone sits and whose work they may see. Separate from the role, which decides what they may do. */
+export async function saveProfileAction(formData: FormData) {
+  try {
+    const actor = await requirePermission(Permission.StaffManage, { individual: true });
+    const text = (k: string) => String(formData.get(k) ?? "");
+    await saveProfile(actor, { staffId: text("staffId"), department: text("department"), designation: text("designation"), managerId: text("managerId") || null, workScope: text("workScope") as "own", leadScope: text("leadScope") as "own" });
+  } catch (err) {
+    redirect(`/admin/staff?error=${encodeURIComponent(message(err))}`);
+  }
+  revalidatePath("/admin", "layout");
+  redirect("/admin/staff?ok=updated");
 }
 
 export async function updateStaffAction(formData: FormData) {

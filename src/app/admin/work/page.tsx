@@ -172,6 +172,9 @@ export default async function WorkInboxPage({ searchParams }: { searchParams: Pr
               />
             ) : selected ? (
               <>
+                {selected.content_post_id && (
+                  <p className="mb-3 text-sm"><Link href={`/admin/content/plan?item=${selected.content_post_id}`} className="font-semibold text-brand-blue hover:underline">Open the content</Link></p>
+                )}
                 {selected.lead_id !== null && (
                   <p className="mb-3 text-sm"><Link href={`/admin/leads/${selected.lead_id}`} className="font-semibold text-brand-blue hover:underline">Open the lead</Link></p>
                 )}

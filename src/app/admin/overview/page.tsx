@@ -18,8 +18,9 @@ const FUNNEL_ORDER: LeadStatus[] = [
 export default async function LeadOverviewPage() {
   // Auth guard: layouts aren't a reliable boundary in the App Router, so each
   // page must gate itself before touching data. Unauthed → layout shows the form.
-  if (!(await getStaff())) return null;
-  const stats = await dashboardStats();
+  const me = await getStaff();
+  if (!me) return null;
+  const stats = await dashboardStats(me);
 
   return (
     <div className="space-y-8">

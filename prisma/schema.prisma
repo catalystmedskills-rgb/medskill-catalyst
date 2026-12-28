@@ -323,6 +323,14 @@ model StaffUser {
   content_approvals ContentApproval[]
   content_approver  ContentApprover?
 
+  profile       StaffProfile?  @relation("ProfileOf")
+  reports       StaffProfile[] @relation("ProfileManager")
+  work_comments WorkComment[]
+  notifications Notification[]
+  takes         ContentTake[]
+  cases_owned   PaymentCase[]  @relation("CaseOwner")
+  cases_closed  PaymentCase[]  @relation("CaseClosedBy")
+
   @@map("staff_users")
 }
 
@@ -1013,6 +1021,17 @@ model WorkItem {
   completed_at    DateTime? @db.Timestamptz(6)
   completed_by_id String?
   created_by_id   String
+  /// Set when a content automation created this, so it can close it once the step is done.
+  content_post_id String?
+  content_step    String?
+  /// task | script_change | reschedule
+  kind             String   @default("task")
+  /// assigned | in_progress | waiting | blocked | in_review | cancelled. Finished is completed_at.
+  state            String   @default("assigned")
+  priority         String   @default("normal")
+  blocked_reason   String   @default("")
+  collaborator_ids String[] @default([])
+  depends_on_id    String?
   /// Incremented on every write; a stale edit is refused instead of overwriting.
   version         Int       @default(1)
   created_at      DateTime  @default(now()) @db.Timestamptz(6)
@@ -1022,10 +1041,14 @@ model WorkItem {
   owner        StaffUser? @relation("WorkItemOwner", fields: [owner_id], references: [id], onDelete: SetNull)
   completed_by StaffUser? @relation("WorkItemCompletedBy", fields: [completed_by_id], references: [id], onDelete: SetNull)
   created_by   StaffUser  @relation("WorkItemCreatedBy", fields: [created_by_id], references: [id])
+  depends_on   WorkItem?  @relation("WorkItemDependsOn", fields: [depends_on_id], references: [id], onDelete: SetNull)
+  dependents   WorkItem[] @relation("WorkItemDependsOn")
+  comments     WorkComment[]
 
   @@index([completed_at, due_on])
   @@index([owner_id])
   @@index([lead_id])
+  @@index([content_post_id])
   @@map("work_items")
 }
 
@@ -1076,11 +1099,52 @@ model ContentPost {
   created_at    DateTime     @default(now()) @db.Timestamptz(6)
   updated_at    DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
 
+  // Planning and production (src/modules/content/plan.ts).
+  campaign_id  String?
+  /// proposed | changes | backlog | rejected | approved. Only approved items are in the calendar.
+  idea         String    @default("approved")
+  idea_at      DateTime? @db.Timestamptz(6)
+  hook         String    @default("")
+  pain_point   String    @default("")
+  objective    String    @default("")
+  pillar       String    @default("")
+  cta          String    @default("")
+  script       String    @default("")
+  direction    String    @default("")
+  /// draft | review | changes | approved
+  script_state String    @default("draft")
+  script_at    DateTime? @db.Timestamptz(6)
+  /// [{ id: "A", text }]; caption holds the chosen text.
+  captions     Json      @default("[]")
+  caption_pick String    @default("")
+  speaker_id   String?
+  shoot_id     String?
+  owner_id     String?
+  editor_id    String?
+  reviewer_id  String?
+  raw_media    Json      @default("[]")
+  raw_link     String    @default("")
+  recorded_at  DateTime? @db.Timestamptz(6)
+  retake       String    @default("")
+  /// The last next-step the automations saw, and since when. The step itself is always worked out.
+  step         String    @default("")
+  step_at      DateTime? @db.Timestamptz(6)
+
+  campaign  ContentCampaign?  @relation(fields: [campaign_id], references: [id])
+  speaker   ContentSpeaker?   @relation(fields: [speaker_id], references: [id])
+  shoot     ContentShoot?     @relation(fields: [shoot_id], references: [id])
   events    ContentEvent[]
   approvals ContentApproval[]
   comments  ContentComment[]
+  versions  ContentVersion[]
+  decisions ContentDecision[]
+  bookings  ContentBooking[]
+  runs      ContentRuleRun[]
+  metrics   ContentMetric[]
+  takes     ContentTake[]
 
   @@index([date])
+  @@index([shoot_id])
   @@map("content_posts")
 }
 
@@ -1136,6 +1200,8 @@ model ContentComment {
   actor_id String
   text     String
   done     Boolean  @default(false)
+  /// Where in the video the note belongs.
+  at_seconds Int?
   at       DateTime @default(now()) @db.Timestamptz(6)
 
   post ContentPost @relation(fields: [post_id], references: [id])
@@ -1187,5 +1253,274 @@ model ContentMedia {
   actor_id    String?
   created_at  DateTime @default(now()) @db.Timestamptz(6)
 
+  takes ContentTake[]
+
   @@map("content_media")
+}
+
+/// A campaign: its dates, the event it leads to, and the UTM name its links carry.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentCampaign {
+  id           String    @id
+  name         String
+  event_name   String    @default("")
+  starts_on    DateTime  @db.Date
+  ends_on      DateTime  @db.Date
+  event_starts DateTime? @db.Date
+  event_ends   DateTime? @db.Date
+  utm_campaign String    @default("")
+  goal         String    @default("")
+  archived     Boolean   @default(false)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  posts ContentPost[]
+
+  @@map("content_campaigns")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentSpeaker {
+  id       String  @id @default(cuid())
+  name     String  @unique
+  /// Their login, when they have one.
+  staff_id String? @unique
+  active   Boolean @default(true)
+
+  posts  ContentPost[]
+  shoots ContentShoot[]
+
+  @@map("content_speakers")
+}
+
+/// One recording session: a speaker, a time, and the videos recorded in it.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentShoot {
+  id         String   @id @default(cuid())
+  speaker_id String
+  starts_at  DateTime @db.Timestamptz(6)
+  minutes    Int      @default(60)
+  location   String   @default("")
+  props      String   @default("")
+  notes      String   @default("")
+  cancelled  Boolean  @default(false)
+  /// The start time the speaker confirmed; only counts while it equals starts_at.
+  confirmed_for DateTime? @db.Timestamptz(6)
+  version    Int      @default(1)
+
+  speaker ContentSpeaker @relation(fields: [speaker_id], references: [id])
+  posts   ContentPost[]
+
+  @@index([starts_at])
+  @@map("content_shoots")
+}
+
+/// What an item looked like after each change that matters. Append-only (trigger).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentVersion {
+  id       String   @id @default(cuid())
+  post_id  String
+  number   Int
+  snapshot Json
+  actor_id String?
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@unique([post_id, number])
+  @@map("content_versions")
+}
+
+/// Every idea, script and final decision. Append-only (trigger).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentDecision {
+  id       String   @id @default(cuid())
+  post_id  String
+  /// idea | script | final
+  gate     String
+  decision String
+  note     String   @default("")
+  /// The version number that was decided on.
+  number   Int
+  staff_id String
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@index([post_id, at(sort: Desc)])
+  @@map("content_decisions")
+}
+
+/// Who holds an item's slot. The database allows one active booking per item.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentBooking {
+  id          String   @id @default(cuid())
+  post_id     String
+  provider    String
+  external_id String?
+  content     String
+  active      Boolean  @default(true)
+  actor_id    String?
+  at          DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@map("content_bookings")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentRule {
+  key     String  @id
+  enabled Boolean @default(true)
+
+  @@map("content_rules")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentRuleRun {
+  id       String   @id @default(cuid())
+  rule     String
+  post_id  String
+  dedupe   String   @unique
+  ok       Boolean
+  attempts Int      @default(1)
+  detail   String   @default("")
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@index([at(sort: Desc)])
+  @@map("content_rule_runs")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentMetric {
+  id          String   @id @default(cuid())
+  post_id     String
+  metric      String
+  value       Int
+  measured_on DateTime @db.Date
+  source      String
+  actor_id    String?
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@unique([post_id, metric, measured_on])
+  @@map("content_metrics")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentMember {
+  staff_id String @id
+  role     String
+
+  @@map("content_members")
+}
+
+// ── Business workspace (src/modules/workspace) ─────────────────────
+
+model WorkComment {
+  id           String   @id @default(cuid())
+  work_item_id String
+  staff_id     String
+  text         String
+  /// Evidence or an attachment, as an https link.
+  link         String   @default("")
+  at           DateTime @default(now()) @db.Timestamptz(6)
+
+  item  WorkItem  @relation(fields: [work_item_id], references: [id], onDelete: Cascade)
+  staff StaffUser @relation(fields: [staff_id], references: [id], onDelete: Restrict)
+
+  @@index([work_item_id])
+  @@map("work_comments")
+}
+
+/// Who someone is at work. Sign-in and role stay on StaffUser.
+model StaffProfile {
+  staff_id    String   @id
+  department  String   @default("")
+  designation String   @default("")
+  manager_id  String?
+  /// Whose work they can see: own | team | department | org. Admins see everything.
+  work_scope  String   @default("own")
+  /// Whose leads they can open: own | team | all. Admin and Accounts see all.
+  lead_scope  String   @default("own")
+  /// Notification kinds they turned off.
+  muted       String[] @default([])
+
+  staff   StaffUser  @relation("ProfileOf", fields: [staff_id], references: [id], onDelete: Cascade)
+  manager StaffUser? @relation("ProfileManager", fields: [manager_id], references: [id], onDelete: SetNull)
+
+  @@map("staff_profiles")
+}
+
+model Notification {
+  id           String    @id @default(cuid())
+  staff_id     String
+  dedupe       String
+  kind         String
+  title        String
+  body         String    @default("")
+  href         String
+  at           DateTime  @default(now()) @db.Timestamptz(6)
+  read_at      DateTime? @db.Timestamptz(6)
+  /// Set when the reason went away before it was read.
+  cancelled_at DateTime? @db.Timestamptz(6)
+
+  staff StaffUser @relation(fields: [staff_id], references: [id], onDelete: Cascade)
+
+  @@unique([staff_id, dedupe])
+  @@index([staff_id, at(sort: Desc)])
+  @@map("notifications")
+}
+
+/// A file someone handed over for a post. A file that arrives too late to count is held for a decision, never dropped.
+model ContentTake {
+  id       String   @id @default(cuid())
+  post_id  String
+  media_id String
+  /// raw | final
+  kind     String
+  /// used | held | declined
+  state    String
+  /// content_versions.number in force when it was handed over (script, caption, slot).
+  version  Int
+  note     String   @default("")
+  actor_id String
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post  ContentPost  @relation(fields: [post_id], references: [id], onDelete: Restrict)
+  media ContentMedia @relation(fields: [media_id], references: [id], onDelete: Restrict)
+  actor StaffUser    @relation(fields: [actor_id], references: [id], onDelete: Restrict)
+
+  @@unique([post_id, media_id, kind])
+  @@index([media_id])
+  @@map("content_takes")
+}
+
+/// A payment Razorpay confirmed that no order here explains.
+model PaymentCase {
+  id                  String    @id @default(cuid())
+  provider_payment_id String    @unique
+  provider_order_id   String    @default("")
+  amount_paise        Int
+  currency            String    @default("INR")
+  method              String    @default("")
+  payer_email         String    @default("")
+  payer_phone         String    @default("")
+  /// open | matched | refund_requested | refunded
+  state               String    @default("open")
+  owner_id            String?
+  /// workshop | invoice | other
+  matched_type        String    @default("")
+  matched_id          String    @default("")
+  note                String    @default("")
+  version             Int       @default(1)
+  at                  DateTime  @default(now()) @db.Timestamptz(6)
+  closed_at           DateTime? @db.Timestamptz(6)
+  closed_by_id        String?
+
+  owner     StaffUser? @relation("CaseOwner", fields: [owner_id], references: [id], onDelete: SetNull)
+  closed_by StaffUser? @relation("CaseClosedBy", fields: [closed_by_id], references: [id], onDelete: SetNull)
+
+  @@map("payment_cases")
 }

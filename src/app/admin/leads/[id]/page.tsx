@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getStaff } from "@/src/lib/auth";
-import { getLead, listActiveStaff } from "@/src/modules/leads/queries";
+import { getLead, leadMoney } from "@/src/modules/leads/queries";
+import { leadScope } from "@/src/modules/leads/scope";
 import { ALLOWED } from "@/src/modules/leads/service";
 import { LeadStatus, type ActivityType } from "@/src/generated/prisma/enums";
 import { StatusBadge, STATUS_LABELS, SOURCE_LABELS, formatDate, leadCode } from "../../ui";
@@ -40,9 +41,9 @@ export default async function LeadDetailPage({
     notFound();
   }
 
-  const [lead, staff, followUps, owners] = await Promise.all([
-    getLead(leadId),
-    listActiveStaff(),
+  const [lead, scope, followUps, owners] = await Promise.all([
+    getLead(me, leadId),
+    leadScope(me),
     leadWork(me, leadId),
     assignableStaff(),
   ]);
@@ -50,6 +51,7 @@ export default async function LeadDetailPage({
   const here = `/admin/leads/${id}`;
   const today = istDay();
   if (!lead) notFound();
+  const money = await leadMoney(lead);
 
   const nextStatuses = ALLOWED[lead.status].filter((s) => s !== LeadStatus.LOST);
   const canLose = ALLOWED[lead.status].includes(LeadStatus.LOST);
@@ -125,6 +127,26 @@ export default async function LeadDetailPage({
                 </pre>
               </details>
             )}
+          </section>
+
+          <section className="rounded-msc-lg bg-surface p-5 shadow-msc-sm">
+            <h2 className="mb-3 text-sm font-semibold text-muted">Registrations and payments</h2>
+            <ul className="divide-y divide-brand-navy/10">
+              {money.map((m, i) => (
+                <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                  <span>
+                    <span className="block font-medium text-ink">{m.what}</span>
+                    <span className="block text-xs text-muted">{formatDate(m.at)}{m.ref && `, ${m.ref}`}</span>
+                  </span>
+                  <span className="flex items-center gap-3">
+                    <span className="tabular-nums">₹{(m.amountPaise / 100).toLocaleString("en-IN")}</span>
+                    <span className={`font-semibold ${m.paid ? "text-success" : m.refunded ? "text-muted" : "text-warning"}`}>{m.paid ? "Paid" : m.refunded ? "Refunded" : "Not paid"}</span>
+                  </span>
+                </li>
+              ))}
+              {!money.length && <li className="py-1 text-sm text-muted">No registration with this email or phone.</li>}
+            </ul>
+            <p className="mt-2 text-xs text-muted">Paid means Razorpay confirmed it. Moving the lead’s stage doesn’t change this.</p>
           </section>
 
           <section className="rounded-msc-lg bg-surface p-5 shadow-msc-sm">
@@ -241,7 +263,7 @@ export default async function LeadDetailPage({
             )}
           </section>
 
-          <section className="rounded-msc-lg bg-surface p-5 shadow-msc-sm">
+          {scope !== "own" && (<section className="rounded-msc-lg bg-surface p-5 shadow-msc-sm">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
               Assignment
             </h2>
@@ -253,10 +275,8 @@ export default async function LeadDetailPage({
                 className="min-w-0 flex-1 rounded-msc border border-brand-navy/15 bg-surface px-3 py-2 text-sm"
               >
                 <option value="">Unassigned</option>
-                {staff.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.role})
-                  </option>
+                {owners.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
                 ))}
               </select>
               <button
@@ -266,7 +286,7 @@ export default async function LeadDetailPage({
                 Save
               </button>
             </form>
-          </section>
+          </section>)}
 
           <section className="rounded-msc-lg bg-surface p-5 shadow-msc-sm">
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">

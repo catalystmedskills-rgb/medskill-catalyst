@@ -3,8 +3,8 @@ import ExcelJS from "exceljs";
 import { AuthError, requireStaff } from "@/src/lib/auth";
 import { safeSpreadsheetCell } from "@/src/lib/spreadsheet-export";
 import { db } from "@/src/lib/db";
-import type { Prisma } from "@/src/generated/prisma/client";
-import { LeadStatus, LeadSource } from "@/src/generated/prisma/enums";
+import { leadsWhere } from "@/src/modules/leads/queries";
+import { listFiltersSchema } from "@/src/modules/leads/schemas";
 import { STATUS_LABELS, SOURCE_LABELS, leadCode } from "@/src/app/admin/ui";
 
 export const runtime = "nodejs";
@@ -16,32 +16,23 @@ const HEADERS = [
 ];
 
 export async function GET(req: NextRequest) {
+  let actor;
   try {
-    await requireStaff("COUNSELOR");
+    actor = await requireStaff("COUNSELOR");
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     return NextResponse.json({ error: "Staff authentication unavailable" }, { status: 503 });
   }
 
   const sp = req.nextUrl.searchParams;
-  const q = sp.get("q")?.trim();
-  const status = sp.get("status");
-  const source = sp.get("source");
   const format = sp.get("format") === "xlsx" ? "xlsx" : "csv";
 
-  const where: Prisma.LeadWhereInput = {};
-  if (status && (Object.values(LeadStatus) as string[]).includes(status)) where.status = status as LeadStatus;
-  if (source && (Object.values(LeadSource) as string[]).includes(source)) where.source = source as LeadSource;
-  if (q) {
-    where.OR = [
-      { full_name: { contains: q, mode: "insensitive" } },
-      { email: { contains: q, mode: "insensitive" } },
-      { mobile: { contains: q } },
-    ];
-  }
+  // Same filter as the list, so an export never holds a lead the person can't open.
+  const filters = listFiltersSchema.safeParse(Object.fromEntries([...sp].filter(([k, v]) => v && ["q", "status", "source", "owner"].includes(k))));
+  if (!filters.success) return NextResponse.json({ error: "Unknown filter" }, { status: 400 });
 
   const leads = await db.lead.findMany({
-    where,
+    where: await leadsWhere(actor, filters.data),
     orderBy: { created_at: "desc" },
     include: { assigned_to: { select: { name: true } } },
   });

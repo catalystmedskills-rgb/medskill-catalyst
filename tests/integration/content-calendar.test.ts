@@ -14,7 +14,7 @@ const at = async (a: StaffUser, id: string) => ({ id, version: (await get(a, id)
 
 let admin: StaffUser, editor: StaffUser, viewer: StaffUser;
 beforeEach(async () => {
-  for (const t of ["contentEvent", "contentApproval", "contentComment", "contentPost", "contentApprover", "contentIdea", "contentTask", "contentMedia"] as const) await (db[t] as any).deleteMany();
+  await db.$executeRawUnsafe(`TRUNCATE content_posts, content_approvers, content_ideas, content_tasks, content_media, content_speakers, content_shoots, content_campaigns, content_members, content_rules, work_items CASCADE`);
   [admin, editor, viewer] = [await staff("ADMIN"), await staff("COUNSELOR"), await staff("VIEWER")];
   await run(admin, { op: "approver.set", staff: admin.id, approved: true });
 });
