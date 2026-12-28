@@ -1013,6 +1013,9 @@ model WorkItem {
   completed_at    DateTime? @db.Timestamptz(6)
   completed_by_id String?
   created_by_id   String
+  /// Set when a content automation created this, so it can close it once the step is done.
+  content_post_id String?
+  content_step    String?
   /// Incremented on every write; a stale edit is refused instead of overwriting.
   version         Int       @default(1)
   created_at      DateTime  @default(now()) @db.Timestamptz(6)
@@ -1026,6 +1029,7 @@ model WorkItem {
   @@index([completed_at, due_on])
   @@index([owner_id])
   @@index([lead_id])
+  @@index([content_post_id])
   @@map("work_items")
 }
 
@@ -1076,11 +1080,51 @@ model ContentPost {
   created_at    DateTime     @default(now()) @db.Timestamptz(6)
   updated_at    DateTime     @default(now()) @updatedAt @db.Timestamptz(6)
 
+  // Planning and production (src/modules/content/plan.ts).
+  campaign_id  String?
+  /// proposed | changes | backlog | rejected | approved. Only approved items are in the calendar.
+  idea         String    @default("approved")
+  idea_at      DateTime? @db.Timestamptz(6)
+  hook         String    @default("")
+  pain_point   String    @default("")
+  objective    String    @default("")
+  pillar       String    @default("")
+  cta          String    @default("")
+  script       String    @default("")
+  direction    String    @default("")
+  /// draft | review | changes | approved
+  script_state String    @default("draft")
+  script_at    DateTime? @db.Timestamptz(6)
+  /// [{ id: "A", text }]; caption holds the chosen text.
+  captions     Json      @default("[]")
+  caption_pick String    @default("")
+  speaker_id   String?
+  shoot_id     String?
+  owner_id     String?
+  editor_id    String?
+  reviewer_id  String?
+  raw_media    Json      @default("[]")
+  raw_link     String    @default("")
+  recorded_at  DateTime? @db.Timestamptz(6)
+  retake       String    @default("")
+  /// The last next-step the automations saw, and since when. The step itself is always worked out.
+  step         String    @default("")
+  step_at      DateTime? @db.Timestamptz(6)
+
+  campaign  ContentCampaign?  @relation(fields: [campaign_id], references: [id])
+  speaker   ContentSpeaker?   @relation(fields: [speaker_id], references: [id])
+  shoot     ContentShoot?     @relation(fields: [shoot_id], references: [id])
   events    ContentEvent[]
   approvals ContentApproval[]
   comments  ContentComment[]
+  versions  ContentVersion[]
+  decisions ContentDecision[]
+  bookings  ContentBooking[]
+  runs      ContentRuleRun[]
+  metrics   ContentMetric[]
 
   @@index([date])
+  @@index([shoot_id])
   @@map("content_posts")
 }
 
@@ -1136,6 +1180,8 @@ model ContentComment {
   actor_id String
   text     String
   done     Boolean  @default(false)
+  /// Where in the video the note belongs.
+  at_seconds Int?
   at       DateTime @default(now()) @db.Timestamptz(6)
 
   post ContentPost @relation(fields: [post_id], references: [id])
@@ -1188,4 +1234,160 @@ model ContentMedia {
   created_at  DateTime @default(now()) @db.Timestamptz(6)
 
   @@map("content_media")
+}
+
+/// A campaign: its dates, the event it leads to, and the UTM name its links carry.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentCampaign {
+  id           String    @id
+  name         String
+  event_name   String    @default("")
+  starts_on    DateTime  @db.Date
+  ends_on      DateTime  @db.Date
+  event_starts DateTime? @db.Date
+  event_ends   DateTime? @db.Date
+  utm_campaign String    @default("")
+  goal         String    @default("")
+  archived     Boolean   @default(false)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  posts ContentPost[]
+
+  @@map("content_campaigns")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentSpeaker {
+  id       String  @id @default(cuid())
+  name     String  @unique
+  /// Their login, when they have one.
+  staff_id String? @unique
+  active   Boolean @default(true)
+
+  posts  ContentPost[]
+  shoots ContentShoot[]
+
+  @@map("content_speakers")
+}
+
+/// One recording session: a speaker, a time, and the videos recorded in it.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentShoot {
+  id         String   @id @default(cuid())
+  speaker_id String
+  starts_at  DateTime @db.Timestamptz(6)
+  minutes    Int      @default(60)
+  location   String   @default("")
+  props      String   @default("")
+  notes      String   @default("")
+  cancelled  Boolean  @default(false)
+  version    Int      @default(1)
+
+  speaker ContentSpeaker @relation(fields: [speaker_id], references: [id])
+  posts   ContentPost[]
+
+  @@index([starts_at])
+  @@map("content_shoots")
+}
+
+/// What an item looked like after each change that matters. Append-only (trigger).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentVersion {
+  id       String   @id @default(cuid())
+  post_id  String
+  number   Int
+  snapshot Json
+  actor_id String?
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@unique([post_id, number])
+  @@map("content_versions")
+}
+
+/// Every idea, script and final decision. Append-only (trigger).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentDecision {
+  id       String   @id @default(cuid())
+  post_id  String
+  /// idea | script | final
+  gate     String
+  decision String
+  note     String   @default("")
+  /// The version number that was decided on.
+  number   Int
+  staff_id String
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@index([post_id, at(sort: Desc)])
+  @@map("content_decisions")
+}
+
+/// Who holds an item's slot. The database allows one active booking per item.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentBooking {
+  id          String   @id @default(cuid())
+  post_id     String
+  provider    String
+  external_id String?
+  content     String
+  active      Boolean  @default(true)
+  actor_id    String?
+  at          DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@map("content_bookings")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentRule {
+  key     String  @id
+  enabled Boolean @default(true)
+
+  @@map("content_rules")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentRuleRun {
+  id       String   @id @default(cuid())
+  rule     String
+  post_id  String
+  dedupe   String   @unique
+  ok       Boolean
+  attempts Int      @default(1)
+  detail   String   @default("")
+  at       DateTime @default(now()) @db.Timestamptz(6)
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@index([at(sort: Desc)])
+  @@map("content_rule_runs")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentMetric {
+  id          String   @id @default(cuid())
+  post_id     String
+  metric      String
+  value       Int
+  measured_on DateTime @db.Date
+  source      String
+  actor_id    String?
+
+  post ContentPost @relation(fields: [post_id], references: [id])
+
+  @@unique([post_id, metric, measured_on])
+  @@map("content_metrics")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContentMember {
+  staff_id String @id
+  role     String
+
+  @@map("content_members")
 }

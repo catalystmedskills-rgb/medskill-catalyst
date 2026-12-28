@@ -12,5 +12,5 @@ export function ContentCalendar({ initial, claudeUrl }: { initial: ContentState;
     const el = host.current!;
     return mountCalendar(el.shadowRoot ?? el.attachShadow({ mode: "open" }), first.current, claudeUrl);
   }, [claudeUrl]);
-  return <div ref={host} className="min-h-[60vh]" />;
+  return <div ref={host} className="calendar min-h-[60vh]" />;
 }

@@ -20,7 +20,7 @@ export type HubModule = {
 /** Single list behind the side menu, the dashboard directory and the inbox areas. */
 export const HUB_MODULES: HubModule[] = [
   { name: "Leads", href: "/admin/leads", hint: "Pipeline and follow-ups", permission: Permission.LeadsView, area: "LEADS", tone: { fg: "#145fd0", bg: "#e7f1ff" }, icon: "M3 20v-2q0-5 7-5t7 5v2M10 3a4 4 0 1 1-.01 0M17 4q5 4 0 7M19 14q3 1 3 6" },
-  { name: "Content", href: "/admin/content", hint: "Social calendar and approvals", permission: Permission.ContentView, area: "CONTENT", tone: { fg: "#7038cc", bg: "#f2eaff" }, icon: "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" },
+  { name: "Content", href: "/admin/content", hint: "Plan, shoots, calendar and approvals", permission: Permission.ContentView, area: "CONTENT", tone: { fg: "#7038cc", bg: "#f2eaff" }, icon: "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" },
   { name: "Hiring", href: "/admin/careers", hint: "Applications and interviews", permission: Permission.HiringView, area: "HIRING", tone: { fg: "#be3378", bg: "#ffeaf4" }, icon: "M3 7h18v13H3zM8 7V4h8v3M3 12q9 5 18 0M12 12v4" },
   { name: "Workshop", href: "/admin/workshop", hint: "Bookings and attendance", permission: Permission.WorkshopView, area: "WORKSHOP", tone: { fg: "#b3470a", bg: "#ffeddd" }, icon: "M3 4h18v13H3zM12 17v5M7 22l5-5 5 5M7 12l3-3 3 2 4-4" },
   { name: "Masterclass", href: "/admin/masterclass", hint: "Registrations and emails", permission: Permission.MasterclassView, area: "MASTERCLASS", tone: { fg: "#126799", bg: "#e0f5ff" }, icon: "M3 6h12v13H3zM15 10l6-3v11l-6-3z" },

@@ -7,4 +7,4 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Step 1 of an upload: a one-time link the browser sends the file to. */
-export const POST = adminHandler(Permission.ContentEdit, { mutating: true }, async (req, _ctx, actor) => NextResponse.json(await startUpload(actor, await readJson(req)), { status: 201 }));
+export const POST = adminHandler(Permission.ContentView, { mutating: true }, async (req, _ctx, actor) => NextResponse.json(await startUpload(actor, await readJson(req)), { status: 201 }));

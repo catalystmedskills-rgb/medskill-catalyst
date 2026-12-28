@@ -7,6 +7,7 @@ import { db } from "@/src/lib/db";
 import type { ContentMedia, StaffUser } from "@/src/generated/prisma/client";
 import { storageMode } from "@/src/modules/credentials/config";
 import { CredentialError } from "@/src/modules/credentials/errors";
+import { accessOf, need, type ContentActor } from "./access";
 
 /**
  * Files for the social calendar, in their own private bucket. The browser
@@ -46,7 +47,8 @@ async function bucket() {
   return storage.from(BUCKET);
 }
 
-export async function startUpload(actor: Pick<StaffUser, "id">, raw: unknown) {
+export async function startUpload(actor: ContentActor, raw: unknown) {
+  need(await accessOf(actor), "plan", "media", "raw");
   const f = input.parse(raw);
   const type = TYPES[f.type];
   if (!type) throw bad("Use PNG, JPEG, WebP, GIF or MP4.");

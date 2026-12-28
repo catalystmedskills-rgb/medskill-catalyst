@@ -1,11 +1,15 @@
 import "server-only";
 import { z } from "zod";
 import { db } from "@/src/lib/db";
-import { Prisma, type ContentPost, type StaffUser } from "@/src/generated/prisma/client";
+import type { ContentPost, StaffUser } from "@/src/generated/prisma/client";
 import { can, Permission } from "@/src/lib/permissions";
 import { CredentialError } from "@/src/modules/credentials/errors";
 import { istDay } from "@/src/modules/hub/work";
-import { contentKey, FORMATS, isApproved, LOCK, reviewBlocker, tooLong, type MediaRef } from "./rules";
+import { accessOf, need } from "./access";
+import { sweep } from "./automations";
+import { finalBlocker, type Right } from "./plan-rules";
+import { contentKey, FORMATS, LOCK, tooLong, type MediaRef } from "./rules";
+import { approverIds, asDate, bad, conflict, contentOf, decide, factsOf, finalVerdict, isoDay, lockPost as lock, missing, resolveMedia, saveVersion, STALE, write, type Actor, type Tx } from "./store";
 
 /**
  * The social calendar. The browser sends one named operation at a time; every
@@ -15,14 +19,6 @@ import { contentKey, FORMATS, isApproved, LOCK, reviewBlocker, tooLong, type Med
  * Nothing here talks to Buffer. A post with a scheduled_id is held by Buffer
  * and stays locked: only Buffer can release it.
  */
-type Actor = Pick<StaffUser, "id" | "role">;
-type Tx = Prisma.TransactionClient;
-
-const bad = (message: string) => new CredentialError(message, "VALIDATION");
-const conflict = (message: string) => new CredentialError(message, "CONFLICT");
-const missing = (what: string) => new CredentialError(`${what} not found.`, "NOT_FOUND");
-const STALE = "Someone else changed this post. Read it again first.";
-
 const day = z.string().refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v, "Choose a valid date");
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const line = (max: number) => z.string().trim().max(max);
@@ -61,7 +57,7 @@ const operation = z.discriminatedUnion("op", [
   z.object({ op: z.literal("post.live"), ...onPost, url: httpsUrl }),
   z.object({ op: z.literal("post.outcome"), ...onPost, outcome: line(500).min(1) }),
   z.object({ op: z.literal("post.archive"), ...onPost, archived: z.boolean() }),
-  z.object({ op: z.literal("comment.add"), post: id, text: line(4000).min(1) }),
+  z.object({ op: z.literal("comment.add"), post: id, text: line(4000).min(1), at: z.number().int().min(0).max(36_000).optional() }),
   z.object({ op: z.literal("comment.done"), id, done: z.boolean() }),
   z.object({ op: z.literal("idea.add"), title: line(300).min(1), note: line(4000).default(""), platform: z.string().refine((p) => p in FORMATS) }),
   z.object({ op: z.literal("idea.removed"), id, removed: z.boolean() }),
@@ -72,50 +68,14 @@ const operation = z.discriminatedUnion("op", [
 ]);
 export type Operation = z.input<typeof operation>;
 
-/** Reading staff can still comment and ask to be an approver. */
-const OPEN_TO_READERS = new Set(["comment.add", "comment.done", "approver.ask", "post.decide"]);
+/** What each operation needs. Not listed: open to everyone who can read (commenting, asking to approve; deciding checks the approver list). */
+const NEEDS: Partial<Record<z.output<typeof operation>["op"], Right[]>> = {
+  "post.create": ["plan"], "post.edit": ["plan"], "post.move": ["plan"], "post.maker": ["plan"], "post.stage": ["plan"], "post.archive": ["plan"],
+  "post.scheduled": ["schedule"], "post.unlock": ["schedule"], "post.live": ["schedule"], "post.outcome": ["schedule", "analytics"],
+  "idea.add": ["plan"], "idea.removed": ["plan"], "task.add": ["plan"], "task.done": ["plan"], "approver.set": ["manage"],
+};
 
-const asDate = (d: string) => new Date(`${d}T00:00:00Z`);
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-
-const contentOf = (p: ContentPost) => ({
-  platform: p.platform,
-  format: p.format,
-  date: isoDay(p.date),
-  time: p.time,
-  caption: p.caption,
-  link: p.link,
-  brief: p.brief,
-  media: p.media as MediaRef[],
-  mediaUrls: p.media_urls as string[],
-});
-
-/** The post, locked until the transaction ends, so two people can't act on it at once. */
-async function lockPost(tx: Tx, postId: string, version?: number) {
-  await tx.$queryRaw`SELECT 1 FROM content_posts WHERE id = ${postId} FOR UPDATE`;
-  const post = await tx.contentPost.findUnique({ where: { id: postId } });
-  if (!post) throw missing("Post");
-  if (version !== undefined && post.version !== version) throw conflict(STALE);
-  return post;
-}
-
-async function write(tx: Tx, actor: Actor, post: ContentPost, data: Prisma.ContentPostUpdateInput, text: string) {
-  await tx.contentPost.update({ where: { id: post.id }, data: { ...data, version: { increment: 1 } } });
-  await tx.contentEvent.create({ data: { post_id: post.id, actor_id: actor.id, text } });
-}
-
-/** Files come from our own records, never from what the browser says about them. */
-async function resolveMedia(tx: Tx, wanted: { id: string }[]): Promise<MediaRef[]> {
-  if (!wanted.length) return [];
-  const rows = await tx.contentMedia.findMany({ where: { id: { in: wanted.map((m) => m.id) }, ready: true } });
-  const byId = new Map(rows.map((m) => [m.id, m]));
-  return wanted.map((w) => {
-    const m = byId.get(w.id);
-    if (!m) throw bad("A file on this post is missing. Remove it and add it again.");
-    return { id: m.id, type: m.type, name: m.name };
-  });
-}
 
 const columns = (p: Fields, media: MediaRef[]) => ({
   code: p.code,
@@ -134,23 +94,25 @@ const columns = (p: Fields, media: MediaRef[]) => ({
   media,
 });
 
-/** Active staff who may approve. Someone who has left no longer counts. */
-const approverIds = async (tx: Tx) =>
-  (await tx.contentApprover.findMany({ where: { approved: true, staff: { is_active: true } }, select: { staff_id: true } })).map((a) => a.staff_id);
-
 async function approvedNow(tx: Tx, post: ContentPost) {
-  const decisions = await tx.contentApproval.findMany({ where: { post_id: post.id, staff_id: { in: await approverIds(tx) } } });
-  return isApproved(contentKey(contentOf(post)), decisions);
+  const decisions = await tx.contentApproval.findMany({ where: { post_id: post.id } });
+  return finalVerdict(post, decisions, await approverIds(tx)) === "approved";
 }
 
 export async function runContentOperation(actor: Actor, raw: unknown, now = new Date()) {
   const o = operation.parse(raw);
-  if (!can(actor.role, OPEN_TO_READERS.has(o.op) ? Permission.ContentView : Permission.ContentEdit)) {
-    throw new CredentialError("Your role can read the calendar but not change it.", "NOT_ALLOWED");
-  }
+  const access = await accessOf(actor);
+  if (!can(actor.role, Permission.ContentView)) throw new CredentialError("Your role cannot open the calendar.", "NOT_ALLOWED");
+  if (NEEDS[o.op]) need(access, ...NEEDS[o.op]!);
   await db.$transaction(async (tx) => {
+    /** Ideas nobody has approved are not in the calendar, so nothing here can touch them. */
+    const lockPost = async (postId: string, version?: number) => {
+      const p = await lock(tx, postId, version, access);
+      if (p.idea !== "approved") throw missing("Post");
+      return p;
+    };
     const unlocked = async (postId: string, version: number) => {
-      const p = await lockPost(tx, postId, version);
+      const p = await lockPost(postId, version);
       if (LOCK.includes(p.stage)) throw conflict("This post is locked. Cancel its schedule first.");
       return p;
     };
@@ -159,6 +121,7 @@ export async function runContentOperation(actor: Actor, raw: unknown, now = new 
         if (await tx.contentPost.findUnique({ where: { id: o.id }, select: { id: true } })) throw conflict("This post was already saved.");
         await tx.contentPost.create({ data: { id: o.id, ...columns(o.post, await resolveMedia(tx, o.post.media)) } });
         await tx.contentEvent.create({ data: { post_id: o.id, actor_id: actor.id, text: "Created" } });
+        await saveVersion(tx, actor.id, o.id);
         if (o.idea) {
           const { count } = await tx.contentIdea.updateMany({ where: { id: o.idea, post_id: null }, data: { post_id: o.id } });
           if (!count) throw conflict("Someone has already planned this idea.");
@@ -177,15 +140,15 @@ export async function runContentOperation(actor: Actor, raw: unknown, now = new 
         return write(tx, actor, p, { date: asDate(o.date) }, `Moved from ${nice(isoDay(p.date))} to ${nice(o.date)}`);
       }
       case "post.maker":
-        return write(tx, actor, await lockPost(tx, o.id, o.version), { maker: o.owner }, `Maker set to ${o.owner}`);
+        return write(tx, actor, await lockPost(o.id, o.version), { maker: o.owner }, `Maker set to ${o.owner}`);
       case "post.stage": {
         const p = await unlocked(o.id, o.version);
-        const stop = o.stage === "review" ? reviewBlocker(contentOf(p)) : "";
+        const stop = o.stage === "review" ? finalBlocker(factsOf(p)) : "";
         if (stop) throw bad(stop);
         return write(tx, actor, p, { stage: o.stage }, o.stage === "review" ? "Sent for approval" : `Moved to ${o.stage === "make" ? "to make" : "draft"}`);
       }
       case "post.decide": {
-        const p = await lockPost(tx, o.id, o.version);
+        const p = await lockPost(o.id, o.version);
         if (!(await approverIds(tx)).includes(actor.id)) throw new CredentialError("Only an approver can decide this.", "NOT_ALLOWED");
         const content = contentKey(contentOf(p));
         // The approver signs what was on their screen, not whatever is stored now.
@@ -200,37 +163,41 @@ export async function runContentOperation(actor: Actor, raw: unknown, now = new 
           create: { post_id: p.id, staff_id: actor.id, ...decision },
           update: decision,
         });
-        return write(tx, actor, p, {}, o.decision === "approved" ? "Approved" : `Requested changes: ${o.note}`);
+        const number = await write(tx, actor, p, {}, o.decision === "approved" ? "Approved" : `Requested changes: ${o.note}`);
+        return decide(tx, actor, p.id, "final", o.decision, o.note, number);
       }
       case "post.scheduled": {
         const p = await unlocked(o.id, o.version);
         if (p.archived || p.stage !== "review" || !(await approvedNow(tx, p))) throw conflict("This version is no longer approved.");
+        // The database allows one active booking per post, so a second one fails here instead of posting twice.
+        await tx.contentBooking.create({ data: { post_id: p.id, provider: "manual", content: contentKey(contentOf(p)), actor_id: actor.id } });
         return write(tx, actor, p, { stage: "scheduled" }, `Marked as scheduled in ${p.platform}`);
       }
       case "post.unlock": {
-        const p = await lockPost(tx, o.id, o.version);
+        const p = await lockPost(o.id, o.version);
         if (p.stage !== "scheduled") throw conflict("This post isn’t scheduled.");
         if (p.scheduled_id) throw conflict("Buffer holds this post. Cancel it in Buffer first.");
+        await tx.contentBooking.updateMany({ where: { post_id: p.id, active: true }, data: { active: false } });
         return write(tx, actor, p, { stage: "review" }, "Schedule cancelled, unlocked");
       }
       case "post.live": {
-        const p = await lockPost(tx, o.id, o.version);
+        const p = await lockPost(o.id, o.version);
         const ok = await approvedNow(tx, p);
         if (p.archived || !(p.stage === "scheduled" || (p.stage === "review" && ok))) throw conflict("Check approval first.");
         return write(tx, actor, p, { stage: "published", publish_url: o.url }, ok ? "Published" : "Published WITHOUT an approval on record");
       }
       case "post.outcome": {
-        const p = await lockPost(tx, o.id, o.version);
+        const p = await lockPost(o.id, o.version);
         if (p.stage !== "published") throw conflict("This post isn’t live yet.");
         return write(tx, actor, p, { outcome: o.outcome }, `Result recorded: ${o.outcome}`);
       }
       case "post.archive": {
-        const p = o.archived ? await unlocked(o.id, o.version) : await lockPost(tx, o.id, o.version);
+        const p = o.archived ? await unlocked(o.id, o.version) : await lockPost(o.id, o.version);
         return write(tx, actor, p, { archived: o.archived }, o.archived ? "Archived" : "Restored from the archive");
       }
       case "comment.add":
-        await lockPost(tx, o.post);
-        await tx.contentComment.create({ data: { post_id: o.post, actor_id: actor.id, text: o.text } });
+        await lock(tx, o.post, undefined, access);
+        await tx.contentComment.create({ data: { post_id: o.post, actor_id: actor.id, text: o.text, at_seconds: o.at } });
         return;
       case "comment.done":
         if (!(await tx.contentComment.updateMany({ where: { id: o.id }, data: { done: o.done } })).count) throw missing("Comment");
@@ -265,18 +232,21 @@ export async function runContentOperation(actor: Actor, raw: unknown, now = new 
       }
     }
   });
+  if (o.op.startsWith("post.") && "id" in o) await sweep(actor.id, now, [o.id]);
 }
 
 const HISTORY = 40;
 
 /** Everything the calendar draws, in the shape its screens expect. */
 export async function contentState(actor: Actor & Pick<StaffUser, "name">) {
+  const access = await accessOf(actor);
+  const mine = { idea: "approved", ...(access.speakerId === null ? {} : { speaker_id: access.speakerId }) };
   const [posts, events, approvals, approvers, comments, ideas, tasks] = await Promise.all([
-    db.contentPost.findMany({ orderBy: [{ date: "asc" }, { time: "asc" }] }),
-    db.contentEvent.findMany({ orderBy: [{ at: "asc" }, { id: "asc" }] }),
-    db.contentApproval.findMany(),
+    db.contentPost.findMany({ where: mine, orderBy: [{ date: "asc" }, { time: "asc" }] }),
+    db.contentEvent.findMany({ where: { post: mine }, orderBy: [{ at: "asc" }, { id: "asc" }] }),
+    db.contentApproval.findMany({ where: { post: mine } }),
     db.contentApprover.findMany({ include: { staff: { select: { is_active: true } } } }),
-    db.contentComment.findMany({ orderBy: { at: "asc" } }),
+    db.contentComment.findMany({ where: { post: mine }, orderBy: { at: "asc" } }),
     db.contentIdea.findMany({ where: { removed: false } }),
     db.contentTask.findMany(),
   ]);
@@ -294,7 +264,7 @@ export async function contentState(actor: Actor & Pick<StaffUser, "name">) {
   );
   const names = await db.staffUser.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } });
   return {
-    me: { id: actor.id, isOwner: can(actor.role, Permission.StaffManage), canEdit: can(actor.role, Permission.ContentEdit) },
+    me: { id: actor.id, isOwner: can(actor.role, Permission.StaffManage), canEdit: access.rights.has("plan") },
     names: Object.fromEntries(names.map((n) => [n.id, n.name])),
     team: { approvers: active.filter((a) => a.approved).map((a) => a.staff_id) },
     people: active.filter((a) => !a.approved).map((a) => ({ id: a.staff_id })),
@@ -328,7 +298,7 @@ export type ContentState = Awaited<ReturnType<typeof contentState>>;
 /** Posts sent for approval that no approver has decided on in their current version. */
 /** False until the calendar migration has been applied, so the rest of the admin works without it. */
 export async function calendarReady() {
-  const [row] = await db.$queryRaw<{ ready: boolean }[]>`SELECT to_regclass('content_posts') IS NOT NULL AS ready`;
+  const [row] = await db.$queryRaw<{ ready: boolean }[]>`SELECT to_regclass('content_decisions') IS NOT NULL AS ready`;
   return row.ready;
 }
 

@@ -22,12 +22,12 @@ export async function GET(_req: Request, ctx: Ctx) {
 }
 
 /** Step 2 of an upload: the server checks what arrived. */
-export const POST = adminHandler<Ctx>(Permission.ContentEdit, { mutating: true }, async (_req, ctx, actor) => NextResponse.json(await finishUpload(actor, (await ctx.params).id)));
+export const POST = adminHandler<Ctx>(Permission.ContentView, { mutating: true }, async (_req, ctx, actor) => NextResponse.json(await finishUpload(actor, (await ctx.params).id)));
 
 /** Local development only: takes the bytes that Supabase would. Refused on Vercel. */
 export async function PUT(req: Request, ctx: Ctx) {
   try {
-    const actor = await requirePermission(Permission.ContentEdit, { individual: true });
+    const actor = await requirePermission(Permission.ContentView, { individual: true });
     await saveLocal(actor, (await ctx.params).id, Buffer.from(await req.arrayBuffer()));
     return new NextResponse(null, { status: 204 });
   } catch (err) {

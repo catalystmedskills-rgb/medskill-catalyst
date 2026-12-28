@@ -185,7 +185,9 @@ const task=x=>`<div class="task${x.done?' done':''}"><input type="checkbox" data
 function render(){
   const all=live(),c={home:all.filter(issue).length,review:all.filter(p=>status(p)==='review').length,ideas:ideas.filter(x=>!x.gone&&!x.post).length};
   const btn=(l,f)=>l.map(k=>`<button data-tab="${k}" ${k===tab?'aria-current="page"':''}>${ic(k)}<span>${TABS[k]}</span>${c[k]?`<span class="n${k==='home'?' hot':''}">${c[k]}</span>`:''}</button>`).join('');
-  $('nav').innerHTML=btn(['home','calendar','board','review','ideas','media','results','settings']);
+  // Ideas and results now live in Planning and Results. Older ideas stay reachable until each one is used or removed.
+  const old=ideas.some(x=>!x.gone&&!x.post)?['ideas']:[];
+  $('nav').innerHTML=btn(['home','calendar','board','review',...old,'media','settings']);
   $('tabs').innerHTML=btn(['home','calendar','review','board'])+`<button id="x-more" ${['ideas','media','results','settings'].includes(tab)?'aria-current="page"':''}>${ic('more')}<span>More</span></button>`;
   $('chan').hidden=!FIND.includes(tab)&&tab!=='results'
   $('chan').innerHTML='<button id="allNetworks" aria-pressed="'+(!$('f-p').value)+'">All channels</button>'+Object.keys(FORMATS).map(k=>`<button data-pf="${k}" aria-pressed="${$('f-p').value===k}">${pf(k)}<span>${k}</span><span class="n">${all.filter(p=>p.platform===k).length}</span></button>`).join('');
@@ -347,7 +349,7 @@ const ON={
 'x-unlock':()=>act(()=>run('post.unlock',at(posts.get(open)))),
 'x-live':()=>{const u=$('e-live').value.trim();if(!safe(u)||!URL.canParse(u))return toast('Use a valid HTTPS link.');if(!['scheduled','approved'].includes(status(posts.get(open))))return toast('Check approval first.');act(()=>run('post.live',{...at(posts.get(open)),url:u}))},
 'x-undo':()=>undo?.(),'x-move':()=>{const m=moving;$('small').close();act(()=>move(m[0],m[1],true))},'x-bell':activity,
-'x-more':()=>modal(`<div class="row between"><h2>More</h2><button data-x>Close</button></div><div class="chan">${['ideas','media','results','settings'].map(k=>`<button data-tab="${k}">${TABS[k]}</button>`).join('')}</div>`),
+'x-more':()=>modal(`<div class="row between"><h2>More</h2><button data-x>Close</button></div><div class="chan">${[...(ideas.some(x=>!x.gone&&!x.post)?['ideas']:[]),'media','settings'].map(k=>`<button data-tab="${k}">${TABS[k]}</button>`).join('')}</div>`),
 'x-com':()=>act(async()=>{const text=$('c-text').value.trim();if(!text)return toast('Write a comment first.');await run('comment.add',{post:open,text});if($('c-text'))$('c-text').value=''}),
 'x-out':()=>act(async()=>{const v=$('o-text').value.trim();if(!v)return toast('Write the result first.');await run('post.outcome',{...at(posts.get(open)),outcome:v});if($('o-text'))$('o-text').value=''}),
 'x-task':()=>act(async()=>{const v=$('k-new').value.trim();if(!v)return $('k-new').focus();await run('task.add',{title:v});if($('k-new'))$('k-new').value=''}),
