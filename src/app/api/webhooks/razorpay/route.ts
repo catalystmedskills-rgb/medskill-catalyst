@@ -25,6 +25,7 @@ type RzpPaymentEntity = {
   amount?: number;
   currency?: string;
   captured?: boolean;
+  amount_refunded?: number;
 };
 
 /**
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
     event?: string;
     payload?: {
       payment?: { entity?: RzpPaymentEntity };
-      refund?: { entity?: {payment_id?: string} };
+      refund?: { entity?: { id?: string; payment_id?: string } };
       order?: { entity?: { id?: string; notes?: unknown } };
     };
   };
@@ -68,7 +69,9 @@ export async function POST(req: Request) {
   }
 
   const type = event.event ?? "unknown";
-  const dedupeKey = eventId || `${type}:${event.payload?.payment?.entity?.id ?? raw.length}`;
+  // One payment can have several refunds, so a refund is identified by its own id.
+  const dedupeKey =
+    eventId || `${type}:${event.payload?.refund?.entity?.id ?? event.payload?.payment?.entity?.id ?? raw.length}`;
 
   // 2) Dedupe. Insert the event first; a duplicate delivery that was already
   //    fully processed short-circuits here.

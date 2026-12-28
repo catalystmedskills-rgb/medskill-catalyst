@@ -136,7 +136,7 @@ it("checks price and origin, reuses orders, handles duplicate captures, retries 
     const body = JSON.stringify({
       event: refund ? "refund.processed" : "payment.captured",
       payload: refund
-        ? { refund: { entity: { payment_id: "pay_jan2027" } } }
+        ? { refund: { entity: { id: "rfnd_jan2027", payment_id: "pay_jan2027", amount: 250000, currency: "INR" } } }
         : {
             payment: {
               entity: {
@@ -624,11 +624,15 @@ it("drains a cohort across the 30-message boundary without duplicate or expired 
 },45000);
 
 describe("refunds do not depend on the workshop switch", () => {
-  const people = ["9000000001", "9000000002", "9000000003", "9000000004", "9000000005", "9000000006", "9000000007"];
+  const people = ["9000000001", "9000000002", "9000000003", "9000000004", "9000000005", "9000000006", "9000000007", "9000000008", "9000000009", "9000000010", "9000000011", "9000000012", "9000000013", "9000000014"];
   afterEach(async () => {
     await db.workshopMessage.deleteMany({ where: { booking: { phone: { in: people } } } });
     await db.workshopBooking.deleteMany({ where: { phone: { in: people } } });
+    await forget();
   });
+  // Refund totals come from stored messages, so each case starts with none of its own.
+  const forget = () =>
+    db.webhookEvent.deleteMany({ where: { payload: { path: ["payload", "payment", "entity", "id"], string_starts_with: "pay_refund" } } });
   const setup = (on: boolean) => {
     vi.spyOn(Date, "now").mockReturnValue(START - 10 * 86400000);
     for (const [k, v] of Object.entries({
@@ -656,16 +660,16 @@ describe("refunds do not depend on the workshop switch", () => {
         stage: "Student", attribution: {}, consentVersion: CONSENT, amount: 250000, orderId: `order_refund${n}`, ...data,
       },
     });
-  const send = (event: string, n: number, change: object = {}, { id = `evt_${crypto.randomUUID()}`, sign = (body: string): string | null => createHmac("sha256", "local").update(body).digest("hex") } = {}) => {
+  const send = (event: string, n: number, change: object = {}, { id = `evt_${crypto.randomUUID()}` as string | null, refund = {} as object, sign = (body: string): string | null => createHmac("sha256", "local").update(body).digest("hex") } = {}) => {
     const payment = { id: `pay_refund${n}`, order_id: `order_refund${n}`, amount: 250000, currency: "INR", status: "captured", captured: true, ...change };
     const body = JSON.stringify({
       event,
-      payload: { payment: { entity: payment }, ...(event === "refund.processed" && { refund: { entity: { payment_id: payment.id } } }) },
+      payload: { payment: { entity: payment }, ...(event === "refund.processed" && { refund: { entity: { id: `rfnd_${n}`, payment_id: payment.id, amount: 250000, currency: "INR", status: "processed", ...refund } } }) },
     });
     return hook(new Request("https://local.test", {
       method: "POST",
       body,
-      headers: { ...(sign(body) !== null && { "x-razorpay-signature": sign(body)! }), "x-razorpay-event-id": id },
+      headers: { ...(sign(body) !== null && { "x-razorpay-signature": sign(body)! }), ...(id !== null && { "x-razorpay-event-id": id }) },
     }));
   };
   const row = (id: string) => db.workshopBooking.findUniqueOrThrow({ where: { id }, include: { messages: true } });
@@ -719,17 +723,15 @@ describe("refunds do not depend on the workshop switch", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await send("refund.processed", 5)).status).toBe(500);
   });
-  it("records repeated and partial refunds once, keeping the first date", async () => {
+  it("records a repeated full refund once, keeping the first date", async () => {
     setup(true);
     const { id } = await booking(6, { paid: new Date(), paymentId: "pay_refund6" });
     const event = `evt_${crypto.randomUUID()}`;
-    // Today any processed refund, even a partial one, marks the booking refunded.
-    const partial = { amount_refunded: 50000, refund_status: "partial" };
-    expect((await send("refund.processed", 6, partial, { id: event })).status).toBe(200);
+    expect((await send("refund.processed", 6, {}, { id: event })).status).toBe(200);
     const first = new Date("2027-01-01T00:00:00Z");
     await db.workshopBooking.update({ where: { id }, data: { refunded: first } });
-    expect(await (await send("refund.processed", 6, partial, { id: event })).json()).toMatchObject({ deduped: true });
-    expect((await send("refund.processed", 6, { amount_refunded: 250000 })).status).toBe(200);
+    expect(await (await send("refund.processed", 6, {}, { id: event })).json()).toMatchObject({ deduped: true });
+    expect((await send("refund.processed", 6)).status).toBe(200);
     expect((await row(id)).refunded).toEqual(first);
   });
   it("never loses a refund that races the capture", async () => {
@@ -741,6 +743,113 @@ describe("refunds do not depend on the workshop switch", () => {
       expect((await row(id)).refunded).not.toBeNull();
       await db.workshopMessage.deleteMany({ where: { bookingId: id } });
       await db.workshopBooking.delete({ where: { id } });
+      await forget();
     }
+  });
+
+  // Owner decision, 28 Dec 2026: the place is kept until the full payment is refunded.
+  describe("partial refunds", () => {
+    const paid = (n: number) => booking(n, { paid: new Date(), paymentId: `pay_refund${n}` });
+    const part = (n: number, name: string, amount: number, reported = amount, id?: string) =>
+      send("refund.processed", n, { amount_refunded: reported }, { id, refund: { id: `rfnd_${n}${name}`, amount } });
+    const quiet = () => vi.spyOn(console, "error").mockImplementation(() => {});
+
+    it("keeps the place and its emails until the refunds add up to the full payment", async () => {
+      const mails = setup(true);
+      const { id } = await paid(8);
+      await db.workshopMessage.create({ data: { bookingId: id, kind: "confirmation", due: new Date(0) } });
+      expect((await part(8, "a", 100000)).status).toBe(200);
+      expect((await row(id)).refunded).toBeNull();
+      await deliver(id);
+      expect(mails.length).toBe(1);
+      expect((await part(8, "b", 149999, 249999)).status).toBe(200);
+      expect((await row(id)).refunded).toBeNull();
+      expect((await part(8, "c", 1, 250000)).status).toBe(200);
+      expect((await row(id)).refunded).not.toBeNull();
+    });
+    it("counts one refund once, whether the message or only the refund is repeated", async () => {
+      setup(true);
+      const { id } = await paid(9);
+      const event = `evt_${crypto.randomUUID()}`;
+      for (let i = 0; i < 3; i++) expect((await part(9, "a", 100000, 100000, event)).status).toBe(200);
+      for (let i = 0; i < 3; i++) expect((await part(9, "a", 100000)).status).toBe(200);
+      expect((await row(id)).refunded).toBeNull();
+    });
+    it("reaches the same result when refund messages arrive in the wrong order", async () => {
+      setup(true);
+      const log = quiet();
+      const { id } = await paid(10);
+      // The later refund arrives first and reports the full total. The earlier one is still unconfirmed here.
+      await part(10, "b", 150000, 250000);
+      expect((await row(id)).refunded).toBeNull();
+      expect(log.mock.calls.flat().join(" ")).toContain("manual check");
+      await part(10, "a", 100000, 100000);
+      expect((await row(id)).refunded).not.toBeNull();
+    });
+    it("a partial refund before the capture still confirms the place; a full one does not", async () => {
+      const mails = setup(true);
+      const { id } = await booking(11);
+      await part(11, "a", 100000);
+      expect(await row(id)).toMatchObject({ paid: null, refunded: null });
+      await send("payment.captured", 11);
+      expect(await row(id)).toMatchObject({ paid: expect.any(Date), refunded: null });
+      expect(mails.length).toBe(1);
+      await part(11, "b", 150000, 250000);
+      expect((await row(id)).refunded).not.toBeNull();
+
+      const other = await booking(12);
+      await part(12, "a", 100000);
+      await part(12, "b", 150000, 250000);
+      await send("payment.captured", 12);
+      expect(await row(other.id)).toMatchObject({ refunded: expect.any(Date), messages: [] });
+      expect(mails.length).toBe(1);
+    });
+    it("handles the same messages arriving many times at the same moment", async () => {
+      setup(true);
+      quiet();
+      for (let i = 0; i < 10; i++) {
+        const { id } = await paid(13);
+        const [first, second] = [`evt_${crypto.randomUUID()}`, `evt_${crypto.randomUUID()}`];
+        const copies = await Promise.all(Array.from({ length: 6 }, () => part(13, "a", 100000, 100000, first)));
+        expect(copies.map((r) => r.status)).toEqual(Array(6).fill(200));
+        expect((await row(id)).refunded).toBeNull();
+        expect(await db.webhookEvent.count({ where: { event_id: first } })).toBe(1);
+        await db.webhookEvent.deleteMany({ where: { event_id: first } });
+        // Two different refunds complete the total together, each delivered three times.
+        const both = await Promise.all(
+          Array.from({ length: 6 }, (_, k) => (k % 2 ? part(13, "a", 100000, 100000, first) : part(13, "b", 150000, 250000, second))),
+        );
+        expect(both.map((r) => r.status)).toEqual(Array(6).fill(200));
+        expect((await row(id)).refunded).not.toBeNull();
+        await db.workshopBooking.delete({ where: { id } });
+        await forget();
+      }
+    });
+    it("keeps the place and asks for a manual check when the amounts are unclear", async () => {
+      setup(true);
+      const log = quiet();
+      const { id } = await paid(14);
+      const cases = [{ amount: undefined }, { id: undefined }, { amount: "250000" }, { amount: -250000 }, { currency: "USD" }];
+      for (const refund of cases) {
+        log.mockClear();
+        expect((await send("refund.processed", 14, {}, { refund })).status).toBe(200);
+        expect(log.mock.calls.flat().join(" ")).toContain("manual check");
+      }
+      await forget();
+      // The same refund reported with two amounts counts as the smaller one.
+      await part(14, "x", 100000);
+      log.mockClear();
+      await part(14, "x", 250000);
+      expect(log.mock.calls.flat().join(" ")).toContain("manual check");
+      expect((await row(id)).refunded).toBeNull();
+    });
+    it("does not drop a second refund when Razorpay's message id is missing", async () => {
+      setup(true);
+      const { id } = await paid(8);
+      const bare = (name: string, amount: number) => send("refund.processed", 8, {}, { id: null, refund: { id: `rfnd_8${name}`, amount } });
+      await bare("a", 100000);
+      await bare("b", 150000);
+      expect((await row(id)).refunded).not.toBeNull();
+    });
   });
 });

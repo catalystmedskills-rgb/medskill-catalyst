@@ -74,20 +74,68 @@ export async function capture(p: {
   return true;
 }
 /**
+ * What Razorpay has confirmed as refunded, added up from the signed messages we
+ * store. Each refund counts once however often it is delivered, in any order.
+ * Unclear entries are left out, so the total is never higher than the truth.
+ */
+async function confirmedRefunds(paymentId: string) {
+  const stored = await db.webhookEvent.findMany({
+    where: {
+      provider: "razorpay",
+      type: "refund.processed",
+      payload: { path: ["payload", "refund", "entity", "payment_id"], equals: paymentId },
+    },
+    select: { payload: true },
+  });
+  const amounts = new Map<string, number>();
+  let unclear = false;
+  for (const { payload } of stored) {
+    const refund: Record<string, unknown> =
+      (payload as unknown as { payload?: { refund?: { entity?: Record<string, unknown> } } }).payload?.refund?.entity ?? {};
+    const { id, amount, currency } = refund;
+    if (typeof id !== "string" || typeof amount !== "number" || !Number.isSafeInteger(amount) || amount <= 0 || currency !== "INR") {
+      unclear = true;
+      continue;
+    }
+    const seen = amounts.get(id);
+    if (seen !== undefined && seen !== amount) unclear = true;
+    amounts.set(id, Math.min(seen ?? amount, amount));
+  }
+  return { total: [...amounts.values()].reduce((sum, n) => sum + n, 0), unclear };
+}
+/**
  * Record a processed refund. This is bookkeeping, so it runs even while the
  * workshop is switched off.
+ *
+ * Business rule (owner decision, 28 Dec 2026): a learner keeps their place until
+ * the full payment has been refunded.
  */
 export async function recordRefund(
   paymentId: string,
-  payment?: { id: string; order_id: string; captured?: boolean },
+  payment?: { id: string; order_id: string; captured?: boolean; amount_refunded?: number },
 ) {
+  // The refund can arrive before we have recorded the capture. Razorpay also
+  // refunds attempts it never captured; those must leave the booking payable.
+  const orderId =
+    payment?.captured === true && payment.id === paymentId && payment.order_id ? payment.order_id : null;
+  const booking = await db.workshopBooking.findFirst({
+    where: { refunded: null, OR: [{ paymentId }, ...(orderId ? [{ orderId, paid: null }] : [])] },
+    select: { id: true, amount: true },
+  });
+  if (!booking) return;
+  const { total, unclear } = await confirmedRefunds(paymentId);
+  if (total < booking.amount) {
+    // Razorpay does not say whether its own running total includes refunds still
+    // in progress, so that figure alone never ends someone's place.
+    if (unclear || (payment?.amount_refunded ?? 0) >= booking.amount)
+      console.error("[workshop] refund needs a manual check, place kept", booking.id, { confirmed: total, reported: payment?.amount_refunded ?? null });
+    return;
+  }
   const refunded = new Date();
-  // The refund can arrive before we have recorded the capture. Record both, so
-  // the late capture can't confirm the place. Razorpay also refunds attempts it
-  // never captured; those must leave the booking payable.
-  if (payment?.captured === true && payment.id === paymentId && payment.order_id) {
+  if (orderId) {
+    // Record both, so the late capture can't confirm the place.
     const early = await db.workshopBooking.updateMany({
-      where: { orderId: payment.order_id, paid: null },
+      where: { orderId, paid: null },
       data: { paymentId, paid: refunded, refunded },
     });
     if (early.count) return;
