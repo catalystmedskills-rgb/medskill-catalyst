@@ -2,7 +2,9 @@ import { getStaff } from "@/src/lib/auth";
 import { can, Permission, ROLE_LABELS } from "@/src/lib/permissions";
 import { StaffRole } from "@/src/generated/prisma/enums";
 import { isPending, listStaff } from "@/src/modules/staff/service";
-import { addStaffAction, updateStaffAction } from "./actions";
+import { db } from "@/src/lib/db";
+import { DEPARTMENTS, LEAD_SCOPES, WORK_SCOPES } from "@/src/modules/workspace/people";
+import { addStaffAction, saveProfileAction, updateStaffAction } from "./actions";
 import { Flash, PageHeader } from "../credentials/_ui";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +14,8 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
   if (!me) return null;
   if (!can(me.role, Permission.StaffManage)) return <p className="text-sm text-danger">You do not have access to staff management.</p>;
   const sp = await searchParams;
-  const staff = await listStaff();
+  const [staff, profiles] = await Promise.all([listStaff(), db.staffProfile.findMany()]);
+  const names = new Map(staff.map((s) => [s.id, s.name]));
 
   return (
     <div className="space-y-6">
@@ -70,6 +73,33 @@ export default async function StaffPage({ searchParams }: { searchParams: Promis
           </tbody>
         </table>
       </div>
+
+      <section>
+        <h2 className="text-lg font-semibold text-brand-navy">Team and what each person sees</h2>
+        <p className="mt-1 max-w-2xl text-sm text-muted">The role above decides what someone can do. This decides whose work and which leads they can see. Until you change it, people see only their own.</p>
+        <div className="mt-3 divide-y divide-brand-navy/10 rounded-msc-md border border-brand-navy/10">
+          {staff.filter((s) => s.is_active).map((s) => {
+            const p = profiles.find((x) => x.staff_id === s.id);
+            const input = "mt-1 min-h-10 w-full rounded-msc border border-brand-navy/15 bg-surface px-3 text-sm text-ink";
+            const all = can(s.role, Permission.StaffManage);
+            return (
+              <details key={s.id}>
+                <summary className="cursor-pointer px-4 py-3 text-sm"><span className="font-semibold text-ink">{s.name}</span> <span className="text-muted">{[p?.designation, p?.department, p?.manager_id && `reports to ${names.get(p.manager_id)}`].filter(Boolean).join(", ") || "Not set up yet"}</span></summary>
+                <form action={saveProfileAction} className="grid gap-3 px-4 pb-4 text-xs font-medium text-muted sm:grid-cols-2 lg:grid-cols-3">
+                  <input type="hidden" name="staffId" value={s.id} />
+                  <label>Department<input name="department" list="departments" defaultValue={p?.department} className={input} /></label>
+                  <label>Job title<input name="designation" defaultValue={p?.designation} className={input} /></label>
+                  <label>Reports to<select name="managerId" defaultValue={p?.manager_id ?? ""} className={input}><option value="">Nobody</option>{staff.filter((m) => m.is_active && m.id !== s.id).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+                  <label>Work they can see{all ? " (admins see everyone’s)" : ""}<select name="workScope" defaultValue={p?.work_scope ?? "own"} className={input}>{Object.entries(WORK_SCOPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                  <label>Leads they can see{all || s.role === StaffRole.ACCOUNTS ? " (this role sees all)" : ""}<select name="leadScope" defaultValue={p?.lead_scope ?? "own"} className={input}>{Object.entries(LEAD_SCOPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                  <div className="flex items-end"><button className="min-h-10 rounded-pill bg-brand-blue px-5 text-sm font-semibold text-white">Save</button></div>
+                </form>
+              </details>
+            );
+          })}
+        </div>
+        <datalist id="departments">{DEPARTMENTS.map((d) => <option key={d} value={d} />)}</datalist>
+      </section>
     </div>
   );
 }

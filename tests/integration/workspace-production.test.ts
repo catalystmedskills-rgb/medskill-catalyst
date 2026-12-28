@@ -119,6 +119,13 @@ describe("3. video upload", () => {
     const version = await db.contentVersion.findFirstOrThrow({ where: { post_id: id, number: takes[0].version } });
     expect((version.snapshot as { script: string }).script).toBe("Which call would you take?");
   });
+  it("counts a hand-over once, and the same, in the speaker's own list and the team view", async () => {
+    const id = await approved(); await book([id]);
+    await submit(gagan, id);
+    expect((await myWork(gagan, NOW)).done.map((d) => d.what)).toEqual(["Recording handed over"]);
+    expect((await teamWork(admin, NOW)).people.find((p) => p.id === gagan.id)!.done).toBe(1);
+    expect((await teamWork(admin, NOW)).people.find((p) => p.id === admin.id)!.done).toBe((await myWork(admin, NOW)).done.length);
+  });
   it("adds more takes without a second editing task", async () => {
     const id = await approved(); await book([id]);
     await submit(gagan, id); await submit(gagan, id);

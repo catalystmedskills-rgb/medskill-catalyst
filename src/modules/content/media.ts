@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { db } from "@/src/lib/db";
@@ -15,31 +15,42 @@ import { accessOf, need, type ContentActor } from "./access";
  * requests over 4.5 MB); a file counts only after the server has checked it.
  */
 const BUCKET = "content-media";
-const MAX_BYTES = 50 * 1024 * 1024;
+const MB = 1024 * 1024;
+const MAX_BYTES = 50 * MB;
+/** Raw footage from phones is big. Supabase's Free plan refuses anything over 50 MB per file, so raise this only after upgrading. */
+export const footageMaxMb = () => Math.max(50, Number(process.env.FOOTAGE_MAX_MB) || 50);
 const TYPES: Record<string, { ext: string; is: (b: Buffer) => boolean }> = {
   "image/jpeg": { ext: "jpg", is: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
   "image/png": { ext: "png", is: (b) => b.subarray(1, 4).toString("latin1") === "PNG" },
   "image/gif": { ext: "gif", is: (b) => b.subarray(0, 4).toString("latin1") === "GIF8" },
   "image/webp": { ext: "webp", is: (b) => b.subarray(8, 12).toString("latin1") === "WEBP" },
   "video/mp4": { ext: "mp4", is: (b) => b.subarray(4, 8).toString("latin1") === "ftyp" },
+  // iPhone footage. Raw recordings only: what gets published has to be MP4.
+  "video/quicktime": { ext: "mov", is: (b) => ["ftyp", "moov", "wide", "mdat", "free"].includes(b.subarray(4, 8).toString("latin1")) },
 };
 export const mediaMatches = (type: string, head: Buffer) => TYPES[type]?.is(head) ?? false;
 
 const bad = (m: string) => new CredentialError(m, "VALIDATION");
 const input = z.object({ name: z.string().trim().min(1).max(200), type: z.string(), size: z.number().int().positive() });
 
-const localPath = (key: string) => path.join(process.cwd(), ".data", BUCKET, key);
+export const localPath = (key: string) => path.join(process.cwd(), ".data", BUCKET, key);
 
 let bucketReady = false;
 async function bucket() {
   const { supabaseAdmin } = await import("@/src/lib/supabase");
   const { storage } = supabaseAdmin();
   if (!bucketReady) {
+    const limits = { fileSizeLimit: footageMaxMb() * MB, allowedMimeTypes: Object.keys(TYPES) };
     let found = await storage.getBucket(BUCKET);
     if (!found.data) {
-      const { error } = await storage.createBucket(BUCKET, { public: false, fileSizeLimit: MAX_BYTES, allowedMimeTypes: Object.keys(TYPES) });
+      const { error } = await storage.createBucket(BUCKET, { public: false, ...limits });
       if (error && !/already exists/i.test(error.message)) throw error;
       found = await storage.getBucket(BUCKET);
+    }
+    const now = found.data;
+    if (now && !now.public && (now.file_size_limit !== limits.fileSizeLimit || limits.allowedMimeTypes.some((t) => !now.allowed_mime_types?.includes(t)))) {
+      const { error } = await storage.updateBucket(BUCKET, { public: false, ...limits });
+      if (error) throw error;
     }
     if (found.data?.public !== false) throw new Error("Calendar files need a verified private bucket.");
     bucketReady = true;
@@ -51,7 +62,7 @@ export async function startUpload(actor: ContentActor, raw: unknown) {
   need(await accessOf(actor), "plan", "media", "raw");
   const f = input.parse(raw);
   const type = TYPES[f.type];
-  if (!type) throw bad("Use PNG, JPEG, WebP, GIF or MP4.");
+  if (!type || f.type === "video/quicktime") throw bad("Use PNG, JPEG, WebP, GIF or MP4.");
   if (f.size > MAX_BYTES) throw bad("Files can be up to 50 MB.");
   const id = randomUUID();
   const key = `${id}.${type.ext}`;
@@ -60,6 +71,27 @@ export async function startUpload(actor: ContentActor, raw: unknown) {
   const { data, error } = await (await bucket()).createSignedUploadUrl(key);
   if (error || !data) throw error ?? new Error("No upload link");
   return { id: row.id, url: data.signedUrl };
+}
+
+/**
+ * An upload that survives a lost connection: the browser sends the file in
+ * pieces (TUS) and carries on where it stopped. The caller decides who may.
+ */
+export async function startResumable(actorId: string, raw: unknown, kind: "raw" | "final") {
+  const f = input.parse(raw);
+  const type = TYPES[f.type];
+  const allowed = kind === "raw" ? f.type.startsWith("video/") : f.type !== "video/quicktime";
+  if (!type || !allowed) throw bad(kind === "raw" ? "Recordings have to be MP4 or MOV files." : "Use MP4 for videos, or PNG, JPEG, WebP or GIF for artwork.");
+  const max = footageMaxMb();
+  if (f.size > max * MB) throw bad(`This file is ${Math.ceil(f.size / MB)} MB and the limit is ${max} MB. Put it in Drive and paste the link instead.`);
+  const id = randomUUID();
+  const key = `${id}.${type.ext}`;
+  await db.contentMedia.create({ data: { id, storage_key: key, type: f.type, name: f.name, size: f.size, actor_id: actorId } });
+  if (storageMode() === "local") return { id, uploadUrl: `/api/admin/workspace/uploads/${id}`, endpoint: null, headers: {}, metadata: {} };
+  const { data, error } = await (await bucket()).createSignedUploadUrl(key);
+  if (error || !data) throw error ?? new Error("No upload link");
+  const base = (process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL)!.replace(/\/$/, "");
+  return { id, uploadUrl: null, endpoint: `${base}/storage/v1/upload/resumable/sign`, headers: { "x-signature": data.token }, metadata: { bucketName: BUCKET, objectName: key, contentType: f.type, cacheControl: "3600" } };
 }
 
 const find = async (id: string) => {
@@ -81,8 +113,12 @@ export async function finishUpload(actor: Pick<StaffUser, "id">, id: string) {
   if (!m.ready) {
     let head: Buffer, size: number;
     if (storageMode() === "local") {
-      const all = await readFile(localPath(m.storage_key));
-      [head, size] = [all.subarray(0, 16), all.length];
+      const file = await open(localPath(m.storage_key)).catch(() => null);
+      if (!file) throw bad("The file didn’t arrive. Try again.");
+      head = Buffer.alloc(16);
+      await file.read(head, 0, 16, 0);
+      size = (await file.stat()).size;
+      await file.close();
     } else {
       const res = await fetch(await signedUrl(m), { headers: { Range: "bytes=0-15" }, cache: "no-store" });
       if (!res.ok) throw bad("The file didn’t arrive. Try again.");

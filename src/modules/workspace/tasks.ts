@@ -212,24 +212,27 @@ async function allTasks(now: Date) {
 }
 
 type Done = { key: string; title: string; what: string; at: Date; href: string };
-async function recentlyDone(staffId: string, now: Date): Promise<Done[]> {
-  const at = { gte: new Date(now.getTime() - 7 * DAY) };
+/** What people finished in the last seven days, newest first, by person. */
+async function recentlyDone(ids: string[], now: Date): Promise<Map<string, Done[]>> {
+  const at = { gte: new Date(now.getTime() - 7 * DAY) }, who = { in: ids };
   const post = { select: { id: true, title: true } };
   const [items, takes, decisions] = await Promise.all([
-    db.workItem.findMany({ where: { completed_by_id: staffId, completed_at: at, state: { not: "cancelled" } }, orderBy: { completed_at: "desc" }, take: 10 }),
-    db.contentTake.findMany({ where: { actor_id: staffId, at, state: "used" }, orderBy: { at: "desc" }, take: 10, include: { post } }),
-    db.contentDecision.findMany({ where: { staff_id: staffId, at }, orderBy: { at: "desc" }, take: 10, include: { post } }),
+    // An automation's follow-up closes with the hand-over or decision below, so counting it would count the work twice.
+    db.workItem.findMany({ where: { completed_by_id: who, completed_at: at, state: { not: "cancelled" }, content_step: null } }),
+    db.contentTake.findMany({ where: { actor_id: who, at, state: "used" }, include: { post } }),
+    db.contentDecision.findMany({ where: { staff_id: who, at }, include: { post } }),
   ]);
-  return [
-    ...items.map((w) => ({ key: w.id, title: w.title, what: w.next_step, at: w.completed_at!, href: `/admin/tasks/${w.id}` })),
-    ...takes.map((t) => ({ key: t.id, title: t.post.title, what: t.kind === "raw" ? "Recording handed over" : "Final version sent", at: t.at, href: `/admin/production/${t.post.id}` })),
-    ...decisions.map((d) => ({ key: d.id, title: d.post.title, what: d.decision === "approved" ? `Approved the ${d.gate === "final" ? "final version" : d.gate}` : `Asked for changes to the ${d.gate === "final" ? "final version" : d.gate}`, at: d.at, href: `/admin/production/${d.post.id}` })),
-  ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 8);
+  const all: (Done & { by: string })[] = [
+    ...items.map((w) => ({ by: w.completed_by_id!, key: w.id, title: w.title, what: w.next_step, at: w.completed_at!, href: `/admin/tasks/${w.id}` })),
+    ...takes.map((t) => ({ by: t.actor_id, key: t.id, title: t.post.title, what: t.kind === "raw" ? "Recording handed over" : "Final version sent", at: t.at, href: `/admin/production/${t.post.id}` })),
+    ...decisions.map((d) => ({ by: d.staff_id, key: d.id, title: d.post.title, what: d.decision === "approved" ? `Approved the ${d.gate === "final" ? "final version" : d.gate}` : `Asked for changes to the ${d.gate === "final" ? "final version" : d.gate}`, at: d.at, href: `/admin/production/${d.post.id}` })),
+  ].sort((a, b) => b.at.getTime() - a.at.getTime());
+  return new Map(ids.map((id) => [id, all.filter((d) => d.by === id)]));
 }
 
 export async function myWork(actor: Actor, now = new Date()) {
   const today = istDay(now);
-  const [{ staff, tasks }, done] = await Promise.all([allTasks(now), recentlyDone(actor.id, now)]);
+  const [{ staff, tasks }, done] = await Promise.all([allTasks(now), recentlyDone([actor.id], now)]);
   const mine = tasks.filter((t) => t.who.includes(actor.id));
   const doing = mine.filter((t) => !t.approval);
   const names = new Map(staff.map((s) => [s.id, s.name]));
@@ -240,7 +243,7 @@ export async function myWork(actor: Actor, now = new Date()) {
     upcoming: doing.filter((t) => t.due && t.due > today),
     undated: doing.filter((t) => !t.due),
     waiting: tasks.filter((t) => t.watchers.includes(actor.id)).map((t) => ({ ...t, on: t.who.map((id) => names.get(id)!).join(", ") || "Nobody yet" })),
-    done,
+    done: done.get(actor.id) ?? [],
   };
 }
 export type MyWork = Awaited<ReturnType<typeof myWork>>;
@@ -263,13 +266,14 @@ export async function teamWork(actor: Actor, now = new Date()) {
   const [{ staff, tasks }, scope] = await Promise.all([allTasks(now), workScope(actor)]);
   const seen = await visible(actor, tasks);
   const inScope = (id: string) => scope.ids === null || scope.ids.includes(id);
-  const doneSince = new Map((await db.workItem.groupBy({ by: ["completed_by_id"], where: { completed_at: { gte: new Date(now.getTime() - 7 * DAY) } }, _count: { _all: true } })).map((g) => [g.completed_by_id, g._count._all]));
-  const people = staff.filter((s) => inScope(s.id)).map((s) => {
+  const members = staff.filter((s) => inScope(s.id));
+  const done = await recentlyDone(members.map((s) => s.id), now);
+  const people = members.map((s) => {
     const own = seen.filter((t) => t.who.includes(s.id));
     return {
       id: s.id, name: s.name, department: s.profile?.department || "No department", designation: s.profile?.designation ?? "", managerId: s.profile?.manager_id ?? null,
       tasks: own, open: own.length, overdue: own.filter((t) => t.due && t.due < today).length, today: own.filter((t) => t.due === today).length, blocked: own.filter((t) => t.blocked).length, approvals: own.filter((t) => t.approval).length,
-      done: doneSince.get(s.id) ?? 0, next: own.find((t) => t.due && t.due >= today) ?? null,
+      done: done.get(s.id)!.length, next: own.find((t) => t.due && t.due >= today) ?? null,
     };
   });
   const stages = new Map<string, { stage: string; n: number; late: number }>();

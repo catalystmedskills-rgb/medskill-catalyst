@@ -60,3 +60,27 @@ export async function addComment(actor: Actor, raw: z.input<typeof comment>) {
     return c;
   });
 }
+
+const details = z.object({ id: z.string().min(1), version: z.number().int(), priority: z.enum(["low", "normal", "high", "urgent"]), helpers: z.array(z.string().min(1)).max(10), dependsOn: z.string().min(1).nullable() });
+/** Priority, helpers and what has to be finished first. Only the person who asked for the task or its owner sets these. */
+export async function setDetails(actor: Actor, raw: z.input<typeof details>) {
+  const o = details.parse(raw);
+  const w = await findWork(actor, o.id);
+  if (!w) throw new CredentialError("Task not found.", "NOT_FOUND");
+  if (![w.owner_id, w.created_by_id].includes(actor.id) && !can(actor.role, Permission.WorkEdit)) throw new CredentialError("You can read this task but not change it.", "NOT_ALLOWED");
+  const helpers = [...new Set(o.helpers)].filter((x) => x !== w.owner_id);
+  if ((await db.staffUser.count({ where: { id: { in: helpers }, is_active: true } })) !== helpers.length) throw new CredentialError("Choose active staff as helpers.");
+  // A circle of tasks waiting for each other could never be finished.
+  for (let next = o.dependsOn; next; ) {
+    if (next === w.id) throw new CredentialError("That task is already waiting for this one.", "CONFLICT");
+    const step: { depends_on_id: string | null } | null = await db.workItem.findUnique({ where: { id: next }, select: { depends_on_id: true } });
+    if (!step) throw new CredentialError("Task not found.", "NOT_FOUND");
+    next = step.depends_on_id;
+  }
+  if (o.dependsOn && !(await findWork(actor, o.dependsOn))) throw new CredentialError("Task not found.", "NOT_FOUND");
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.workItem.updateMany({ where: { id: w.id, version: o.version }, data: { priority: o.priority, collaborator_ids: helpers, depends_on_id: o.dependsOn, version: { increment: 1 } } });
+    if (!count) throw new CredentialError("Someone else changed this task. Refresh and try again.", "CONFLICT");
+    await tx.auditLog.create({ data: { actor_id: actor.id, action: "work.details", entity_type: "work_item", entity_id: w.id, before: { priority: w.priority, helpers: w.collaborator_ids, depends_on: w.depends_on_id }, after: { priority: o.priority, helpers, depends_on: o.dependsOn } } });
+  });
+}

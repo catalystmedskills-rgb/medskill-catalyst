@@ -7,8 +7,9 @@ import { CredentialError } from "@/src/modules/credentials/errors";
 import { accessOf, type Access } from "@/src/modules/content/access";
 import { sweep } from "@/src/modules/content/automations";
 import { finalBlocker, isVideo, slotMs, stepOf } from "@/src/modules/content/plan-rules";
-import { LOCK, type MediaRef } from "@/src/modules/content/rules";
-import { approverIds, asDate, bad, conflict, factsOf, isoDay, lockPost, missing, resolveMedia, write, type Tx } from "@/src/modules/content/store";
+import { startResumable } from "@/src/modules/content/media";
+import { contentKey, LOCK, type MediaRef } from "@/src/modules/content/rules";
+import { approverIds, asDate, bad, conflict, contentOf, factsOf, finalVerdict, isoDay, lockPost, missing, resolveMedia, write, type Tx } from "@/src/modules/content/store";
 import { istDay } from "@/src/modules/hub/work";
 import { tell } from "./notices";
 import type { Actor } from "./people";
@@ -225,6 +226,21 @@ async function apply(tx: Tx, actor: Actor, access: Access, o: z.output<typeof op
   }
 }
 
+const upload = z.object({ post: id, kind: z.enum(["raw", "final"]), file: z.unknown() });
+
+/** Starts an upload for a video this person records or edits. Remembering who started it is what lets a file be saved if the video moves on meanwhile. */
+export async function startFootage(actor: Actor, raw: unknown) {
+  const o = upload.parse(raw);
+  const access = await accessOf(actor);
+  const p = await db.contentPost.findUnique({ where: { id: o.post }, include: { speaker: { select: { staff_id: true } } } });
+  const mine = p && (manages(access) || (o.kind === "raw" ? p.speaker?.staff_id === actor.id : p.editor_id === actor.id || (!p.editor_id && access.rights.has("media") && access.speakerId === null)));
+  if (!p || !mine) throw missing("Post");
+  open(p);
+  const ticket = await startResumable(actor.id, o.file, o.kind);
+  await db.auditLog.create({ data: { actor_id: actor.id, action: "content.upload_started", entity_type: "content_post", entity_id: p.id, after: { media: ticket.id, kind: o.kind } } });
+  return ticket;
+}
+
 /** Speakers can open files for their own videos, and what they uploaded. Everyone else in content can open all of them. */
 export async function canOpenMedia(actor: Actor, mediaId: string) {
   if (!can(actor.role, Permission.ContentView)) return false;
@@ -248,8 +264,6 @@ export async function productionItem(actor: Actor, postId: string) {
   });
   if (!p || !can(actor.role, Permission.ContentView)) return null;
   const approvers = await approverIds(db);
-  const { finalVerdict, contentOf } = await import("@/src/modules/content/store");
-  const { contentKey } = await import("@/src/modules/content/rules");
   const final = finalVerdict(p, p.approvals, approvers);
   const people = await db.staffUser.findMany({ select: { id: true, name: true } });
   const requests = await db.workItem.findMany({ where: { content_post_id: p.id, kind: { not: "task" }, completed_at: null }, select: { id: true, kind: true, notes: true, created_by_id: true } });

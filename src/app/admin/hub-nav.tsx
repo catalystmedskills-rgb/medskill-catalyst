@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { HubIcon } from "./hub-icon";
+import { HubIcon, ICONS } from "./hub-icon";
 
 export type NavItem = {
   name: string;
@@ -13,11 +13,14 @@ export type NavItem = {
   external?: boolean;
   /** Static page outside the admin app: needs a full page load. */
   plain?: boolean;
+  badge?: number;
+  /** Also in the bar at the bottom of a phone screen. */
+  tab?: boolean;
 };
 export type NavGroup = { label?: string; items: NavItem[] };
 
 const isActive = (href: string, path: string) =>
-  href === "/admin" ? path === "/admin" || path === "/admin/overview" : path === href || path.startsWith(`${href}/`);
+  href === "/admin" ? path === "/admin" || path.startsWith("/admin/tasks") || path.startsWith("/admin/production") : path === href || path.startsWith(`${href}/`);
 
 export function HubShell({ groups, account, children }: { groups: NavGroup[]; account: ReactNode; children: ReactNode }) {
   const path = usePathname() ?? "";
@@ -55,6 +58,7 @@ export function HubShell({ groups, account, children }: { groups: NavGroup[]; ac
                     <>
                       <span style={{ color: item.tone.fg }}><HubIcon path={item.icon} /></span>
                       {item.name}
+                      {!!item.badge && <span className="ml-auto min-w-5 rounded-pill bg-danger px-1.5 text-center text-xs font-semibold leading-5 text-white">{item.badge > 99 ? "99+" : item.badge}</span>}
                       {item.external && <span className="ml-auto text-xs text-muted" aria-label="opens in a new tab">↗</span>}
                     </>
                   );
@@ -82,7 +86,7 @@ export function HubShell({ groups, account, children }: { groups: NavGroup[]; ac
             onClick={() => setOpen(!open)}
             aria-expanded={open}
             aria-controls="hub-rail"
-            className="min-h-10 rounded-msc border border-brand-navy/15 px-3 text-sm font-medium lg:hidden"
+            className="hidden min-h-10 rounded-msc border border-brand-navy/15 px-3 text-sm font-medium sm:block lg:hidden"
           >
             Menu
           </button>
@@ -90,8 +94,25 @@ export function HubShell({ groups, account, children }: { groups: NavGroup[]; ac
           {account}
         </header>
         {/* The calendar brings its own page margins. */}
-        <main className={path.startsWith("/admin/content") ? "" : "mx-auto max-w-[1440px] px-4 py-7 lg:px-10"}>{children}</main>
+        <main className={path.startsWith("/admin/content") ? "pb-20 lg:pb-0" : "mx-auto max-w-[1440px] px-4 py-6 pb-28 lg:px-10 lg:pb-10"}>{children}</main>
       </div>
+      {/* Phones: the places people go every day stay under the thumb; everything else is behind Menu. */}
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 flex border-t border-brand-navy/10 bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {groups.flatMap((g) => g.items).filter((i) => i.tab).slice(0, 4).map((i) => {
+          const on = isActive(i.href, path);
+          return (
+            <Link key={i.href} href={i.href} aria-current={on ? "page" : undefined} className={`relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium ${on ? "text-brand-blue" : "text-muted"}`}>
+              <HubIcon path={i.icon} className="h-[22px] w-[22px]" />
+              {i.name === "Notifications" ? "Updates" : i.name}
+              {!!i.badge && <span className="absolute left-1/2 top-1.5 ml-1.5 min-w-4 rounded-pill bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white">{i.badge > 9 ? "9+" : i.badge}</span>}
+            </Link>
+          );
+        })}
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="hub-rail" className="flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted">
+          <HubIcon path={ICONS.menu} className="h-[22px] w-[22px]" />
+          Menu
+        </button>
+      </nav>
     </div>
   );
 }
